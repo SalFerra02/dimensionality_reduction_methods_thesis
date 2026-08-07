@@ -1,0 +1,914 @@
+\documentclass[11pt,a4paper,twoside]{report}
+
+\usepackage[
+a4paper,
+top=3cm,
+bottom=3.5cm,
+inner=3.7cm,
+outer=3.2cm
+]{geometry}
+
+\usepackage{newtxtext,newtxmath}
+
+\usepackage{amsmath,amssymb}
+
+\usepackage{graphicx}
+
+\usepackage{booktabs}
+
+\usepackage{float}
+\usepackage{placeins}
+
+\usepackage[font=small,labelfont=bf]{caption}
+
+\usepackage{microtype}
+
+\usepackage{setspace}
+\setstretch{1.08}
+
+\setlength{\parindent}{0.3cm}
+
+\widowpenalty=10000
+\clubpenalty=10000
+
+\setkeys{Gin}{width=\linewidth}
+
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[C]{\thepage}
+\begin{document}
+
+{
+\setcounter{tocdepth}{2}
+\tableofcontents
+}
+\newpage
+
+\section{Abstract}\label{abstract}
+
+In un'epoca in cui, all'interno dei dataset, il numero delle variabili osservate è particolarmente elevato, la riduzione della dimensionalità dei dati è un problema di primaria importanza, al fine di poter conservare gli aspetti più rilevanti della distribuzione originale in uno spazio di dimensione ridotta. Inoltre, le più diffuse tecniche di riduzione e compressione mettono spesso in evidenza strutture geometriche latenti all'interno dei dati, attraverso le quali è possibile, ad esempio, comprendere quali gruppi di variabili determinano una maggiore variabilità nei dati osservati.
+Tuttavia, prima di scegliere uno specifico metodo di riduzione, vi è la necessità di analizzare la struttura geometrica dello scatter, allo scopo di selezionare un metodo che possa adeguatamente catturare la variabilità presente nella distribuzione campionaria.
+
+In questo elaborato, verranno presentate diverse metodologie di riduzione della dimensionalità: dopo aver brevemente introdotto l'Analisi delle Componenti Principali (PCA), discussa sia in termini di decomposizione spettrale della matrice di covarianza, sia di decomposizione ai valori singolari della matrice dei dati centrati, verrà trattato il Multi Dimensional Scaling classico (MDS) e, dopo averne introdotto i più importanti prerequisiti teorici, l'ISOMAP, come caso particolare di MDS, che verrà confrontato con la PCA sia in termini grafici, sia in termini numerici, su diversi dataset.
+\newpage
+
+\section{Introduzione}\label{introduzione}
+
+Consideriamo un dataset a valori reali \(X\), di dimensioni \((n \times p)\). L'obiettivo di un task di riduzione è quello di trasformare il dataset \(X\) in un altro dataset a valori reali \(Z\), di dimensioni \((n \times k)\), con \(k < p\), in modo tale da preservare le informazioni più importanti contenute in \(X\) in una matrice di dimensioni ridotte e, laddove possibile, consentendo la ricostruzione delle informazioni nello spazio originale delle \(X\), utilizzando un numero limitato di variabili di \(Z\). {[}1{]}
+
+In particolare, molti metodi di riduzione sono anche utilizzati nel contesto dellacompressione dei dati, che trova applicazioni negli ambiti più disparati -- dalla musica alle immagini, passando per i video e i contenuti in download e streaming -- e si distingue a sua volta in compressione lossy (a perdita di informazione) e lossless (senza perdita di informazione).
+
+Come vedremo, alla base di tutti i metodi di riduzione vi sono trasformazioni algebriche che hanno la proprietà di essere invarianti rispetto a una particolare proprietà della matrice in input -- varianza o distanze -- ; tuttavia, determinati metodi funzionano meglio in determinati contesti, comprimendo cioè una quantità di informazioni maggiore per uno stesso numero di componenti utilizzate, mentre altri non consentono di ricostruire l'informazione del dataset originale, ma solo matrici legate a particolari nozioni di distanza.
+
+Nella prima sezione di questo elaborato, verranno approfondite diverse metodologie di riduzione, partendo da alcuni cenni sull'Analisi delle Componenti Principali (PCA), che verrà analizzata sia come soluzione di un problema di ottimo vincolato, nonché come decomposizione ai valori singolari della matrice dei dati centrati. Dopodiché, verrà introdotto il Multi Dimensional Scaling classico (MDS), dimostrando come la PCA sia un caso particolare di MDS. Infine, all'interno del framework del Multi Dimensional Scaling, verrà trattato l'ISOMAP, un particolare metodo di riduzione della dimensionalità che ha in input la matrice delle distanze geodetiche stimate tra i punti osservati - che verrà anch'essa discussa approfonditamente - .
+
+La seconda sezione, invece, riguarderà applicazioni grafiche e numeriche, condotte tramite il linguaggio di programmazione R, che avranno lo scopo di mettere in risalto le proprietà delle due principali metodologie di riduzione trattate (PCA e ISOMAP), evidenziandone limiti e punti di forza.
+\newpage
+
+\section{Background}\label{background}
+
+\subsection{Cenni di Analisi delle Componenti Principali}\label{cenni-di-analisi-delle-componenti-principali}
+
+Nell'ambito dei metodi di riduzione della dimensionalità, uno dei metodi più famosi è sicuramente quello dell'Analisi delle Componenti Principali.
+
+Sia dato un dataset a valori reali \(X\), di dimensioni \((n \times p)\), tale che \(E[X_1] = E[X_2] = \dots = E[X_p] = 0\), dove \(X_1, X_2, \dots, X_p\) indicano le \(p\) variabili del dataset \(X\).
+Supponiamo di voler trasformare le variabili originali \(X = (X_1, X_2, \dots, X_p)\) in \(Z = (Z_1, Z_2, \dots, Z_p)\) , in modo tale che:
+
+\begin{itemize}
+\item
+  \(Z_j = \phi_{1j}X_1+\phi_{2j}X_2+\dots+\phi_{pj}X_p\);
+\item
+  \(Var[Z_1] \geq Var[Z_2] \geq \dots \geq Var[Z_p]\);
+\item
+  \(Cov[Z_l, Z_m] = 0, \forall l \neq m\);
+\item
+  \(\sum_{l = 1}^{p}{\phi^{2}_{lj}} = 1\)
+\end{itemize}
+
+In particolare, identifichiamo \(\Phi_j = (\phi_{1j},\phi_{2j},\dots,\phi_{pj})^T\) come il vettore dei loadings della j-esima componente principale, ovverosia dei coefficienti che descrivono la relazione lineare tra la j-esima componente principale e le variabili di \(X\); di conseguenza, possiamo introdurre
+\({\Phi}=({\Phi_1},{\Phi_2},\dots,{\Phi_p})\), ossia la matrice dei loadings, mentre con \(Z = (Z_1,Z_2,\dots,Z_p)\) indichiamo la matrice degli scores.
+
+In termini matriciali, stanti le proprietà di \(X\) e \(Z\) precedentemente menzionate, nonché la norma euclidea unitaria dei vettori dei loadings, stiamo considerando il prodotto \(Z=X\Phi\). Il nostro obiettivo è quello di trovare \({\Phi_1},{\Phi_2},\dots,{\Phi_p}\), sulla base dei vincoli di norma unitaria dei loadings e di indipendenza lineare delle colonne di \(Z\).
+
+Ciò si traduce in un problema di massimizzazione vincolata della varianza: quindi, \(\forall j = 1,\dots,p\), dobbiamo risolvere il seguente problema:
+
+\begin{itemize}
+\tightlist
+\item
+  \(\Phi_j = \arg\max_{\phi_{1j},\phi_{2j},\dots,\phi_{pj}}(Var[Z_j])\)
+\end{itemize}
+
+, sotto i vincoli:
+
+\begin{itemize}
+\tightlist
+\item
+  \(1-\sum_{l=1}^{p}\phi_{lj}^2=0\)
+\end{itemize}
+
+e
+
+\begin{itemize}
+\tightlist
+\item
+  \(Cov[Z_j,Z_k]=0, \forall k = 1,\dots,j-1\)
+\end{itemize}
+
+Si può dimostrare che, indicando con \(S_n\) la matrice di varianza/covarianza stimata di \(X\), considerandone la decomposizione spettrale \(S_n=QLQ^T\), \(Q=\Phi\), mentre i valori posti lungo la diagonale di \(L\) (ossia gli autovalori, ordinati in ordine non crescente) corrispondono alle varianze delle marginali di \(Z\), matrice che ha le stesse Total Variance e General Variance di \(X\).
+
+La PCA, quindi, è un metodo di riduzione della dimensionalità che trasforma la matrice dei dati originali \(X\) (purché essi siano centrati) in un'altra matrice \(Z\) tale da esprimere la varianza di \(X\) esclusivamente in termini delle sue marginali.
+
+\subsubsection{PCA mediante Decomposizione ai Valori Singolari di X}\label{pca-mediante-decomposizione-ai-valori-singolari-di-x}
+
+Consideriamo una generica matrice a valori reali \(A\), di dimensioni \((n\times p)\) e con rango \(\geq1\). Per il Teorema della Decomposizione ai Valori Singolari per matrici, è possibile decomporre \(A\) nel prodotto:
+
+\begin{itemize}
+\tightlist
+\item
+  \(A=U\Sigma V^T\)
+\end{itemize}
+
+, dove \(U\) è una matrice ortonormale di dimensioni \((n\times n)\), detta anche matrice dei vettori singolari sinistri, \(V\) è una matrice ortonormale di dimensioni \((p\times p)\), detta anche matrice dei vettori singolari destri, e \(\Sigma\) è una matrice pseudo-diagonale, di dimensioni \((n\times p)\), a valori non negativi. {[}2{]}
+
+In letteratura, esiste anche una versione alternativa della Decomposizione ai Valori Singolari, spesso indicata come Decomposizione ai Valori Singolari ridotta, in cui si considerano solo i primi k valori singolari - di solito, i soli valori singolari non nulli - . In questo caso, \(U\) avrà dimensione \((n\times k)\), \(\Sigma\) avrà dimensione \((k \times k)\) e \(V\) ha dimensione \((p\times k)\) {[}3{]}.
+
+Poiché è molto più efficiente in termini di spazio, nelle applicazioni in ambito Big Data (specialmente quando \(p \gg n\)) si tende a utilizzare quest'ultima in luogo della prima. Da questo momento, ogniqualvolta verrà fatto riferimento alla Decomposizione ai Valori Singolari (o SVD) di una matrice, si farà riferimento esclusivamente alla formulazione ridotta.
+
+Ora, consideriamo la matrice dei dati centrati \(X\), di dimensioni \((n\times p)\). Possiamo quindi considerarne la decomposizione spettrale per \(k = p\), ovvero:
+
+\begin{itemize}
+\tightlist
+\item
+  \(X = U\Sigma V^T\)
+\end{itemize}
+
+, con \(dim(U)=(n\times p)\), \(dim(V)=(p\times p)\) e \(dim(\Sigma)=(p\times p)\).\\
+La matrice di varianza/covarianza campionaria (distorta) di \(X\), \(S_n\), sfruttando l'ipotesi per cui \(E[X_1]=E[X_2]=\dots=E[X_p]=0\), può essere riscritta in questo modo:
+
+\begin{itemize}
+\tightlist
+\item
+  \(S_n=\frac{1}{n} X^TX\)
+\end{itemize}
+
+Sostituendo la SVD di \(X\), otteniamo:
+
+\begin{itemize}
+\tightlist
+\item
+  \(S_n=\frac{1}{n}X^TX=\frac{1}{n}(U\Sigma V^T)^T(U\Sigma V^T)=\frac{1}{n}(V\Sigma U^TU\Sigma V^T)=V\frac{\Sigma^2}{n}{V^T}\)
+\end{itemize}
+
+Richiamando la decomposizione spettrale di \(S_n\), si ha quindi:
+
+\begin{itemize}
+\tightlist
+\item
+  \(S_n=QLQ^T=V\frac{\Sigma^2}{n}V^T\)
+\end{itemize}
+
+Se \(S_n\) ha p autovalori non nulli (ricordando che sono necessariamente non negativi, poiché \(S_n\) è semidefinita positiva), per l'unicità della decomposizione spettrale di \(S_n\) (a meno di autovalori ripetuti), si ha quindi che la SVD di \(X\), sostituita alla formulazione matriciale di \(S_n\), riconduce proprio alla decomposizione spettrale di \(S_n\) (\(V=Q\) e \(\frac{\Sigma^2}{n}=L\)), e quindi alla PCA di \(X\).
+
+Vi sono diversi motivi per cui è preferibile utilizzare la SVD di \(X\) al posto della decomposizione spettrale di \(S_n\) per condurre l'Analisi delle Componenti Principali. In primis, la SVD è più informativa; infatti, si ha che la matrice degli scores \(Z\) è data da:
+
+\begin{itemize}
+\tightlist
+\item
+  \(Z = X\Phi = U\Sigma V^TV=U\Sigma\)
+\end{itemize}
+
+Quindi, la SVD di \(X\) non solo è strettamente collegata con la PCA per mera sostituzione su \(S_n\), ma soprattutto perché il prodotto matriciale tra la matrice dei vettori singolari sinistri, \(U\), e la matrice dei valori singolari, \(\Sigma\), dà luogo alla matrice degli scores \(Z\). Inoltre, poiché \(V=Q=\Phi\), la matrice dei valori singolari destri coincide con la matrice dei loadings ottenuta tramite decomposizione spettrale di \(S_n\).\\
+La conseguenza più immediata è che, non dovendo necessariamente ricavare la matrice di varianza e covarianza \(S_n\) per ottenere la matrice dei loadings, e quindi, indirettamente, la matrice degli scores, questo metodo è molto più efficiente in termini computazionali.\\
+Infatti, qualora si dovesse optare per la decomposizione spettrale di \(S_n\), non solo bisognerebbe stimare la matrice di varianza/covarianza (ciò ha una complessità computazionale di \(O(np^2)\) in termini di tempo e di \(O(np+p^2)\) in termini di spazio {[}4{]} ), ma si dovrebbe anche effettuare la ricerca degli autovalori e degli autovettori (in particolare, R utilizza algoritmi numerici inclusi all'interno di LAPACK {[}5{]} {[}6{]}, che contiene diversi algoritmi per la decomposizione spettrale di matrici reali e simmetriche, tutti con complessità proporzionale a \(O(n^3)\) {[}7{]}).\\
+Invece, adoperando la SVD troncata su \(X\), assumendo che \(n \gg p\), il costo computazionale in termini di tempo scende a \(O(2np^2)\) {[}8{]} .
+
+\subsection{Multidimensional Scaling}\label{multidimensional-scaling}
+
+Come visto in precedenza, la PCA è un metodo di riduzione che ha la caratteristica di essere invariante in varianza.\\
+Tuttavia, un altro approccio alla riduzione della dimensionalità dei dati è quello non di guardare alle dispersioni delle marginali in termini di varianza e alle relazioni lineari tra le variabili in termini di covarianza, quanto alle distanze reciproche tra le osservazioni.\\
+In primis, partendo dal presupposto che ogni osservazione presente nel dataset \(X\) definisce un punto in \(\mathbb{R}^p\), possiamo quindi definire una misura di distanza \(d\) se, \(\forall a,b,c \in \mathbb{R}^P\), questa soddisfi le seguenti proprietà {[}9{]} :
+
+\begin{itemize}
+\tightlist
+\item
+  \(d(a,b)=0 \iff a=b\);
+\item
+  \(d(a,b)=d(b,a)\);
+\item
+  \(d(a,c)\leq d(a,b)+d(b,c)\)
+\end{itemize}
+
+Fissata quindi una nozione di distanza \(d\), possiamo costruire la matrice delle distanze \(D\), di dimensioni \((n\times n)\), costituita dalle distanze reciproche tra tutti i punti del dataset \(X\). Inoltre, per costruzione, essa è simmetrica e a valori reali, per cui è diagonalizzabile.
+
+L'obiettivo che si vuole perseguire tramite il Multidimensional Scaling (MDS) è quello di rappresentare le distanze all'interno di uno spazio a dimensioni ridotte (detto anche ``spazio embedding'') in cui si tenta di preservarle. In questo caso, non dovremo accertarci che \(X\) sia centrata, dal momento che operazioni di traslazione, rotazione e riflessione su tutti i punti di \(X\) sono invarianti rispetto alle distanze.
+
+L'algoritmo del Multidimensional Scaling si compone di tre step {[}9{]} :
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+  Se \(D\), con \(dim(D)=(n\times n)\), è una matrice di distanze, consideriamo la matrice double-centered delle distanze quadratiche, ossia \(B=-\frac{1}{2}C_nD^2C_n\), dove \(C_n\) è la matrice di centratura \(C_n=I_n-\frac{1}{n}\mathbb{1}\mathbb{1}^T\), con \(\mathbb{1}\) vettore colonna costituito da \(n\) 1;
+\item
+  Calcoliamo la decomposizione spettrale di \(B\), ossia \(B=QLQ^T\);
+\item
+  Posta la matrice \(B_k=Q_kL_kQ_k^T\) ottenuta considerando i primi \(k\) autovettori e i primi \(k\) autovalori di \(B\), le osservazioni nello spazio embedding \(Y_k\) saranno date da \(Y_k=Q_k\sqrt{L_k}\).
+\end{enumerate}
+
+La differenza sostanziale negli effetti del MDS rispetto a quelli della PCA è che non necessariamente riusciamo a ricostruire i dati nello spazio originale delle features, sebbene riusciamo a lasciare pressoché invariate le distanze reciproche tra le osservazioni utilizzando un numero di autovalori e autovettori \(k<n\).
+
+Tuttavia, qualora dovessimo considerare la matrice delle distanze euclidee \(D\), definita a partire dalla nozione di distanza euclidea tra due punti \(a\) e \(b\) in uno spazio reale \(p\)-dimensionale:
+
+\begin{itemize}
+\tightlist
+\item
+  \(d_2(a,b)=\sqrt{\sum_{j=1}^{p}{(a_j-b_j)^2}}\)
+\end{itemize}
+
+, allora si può dimostrare che il MDS su \(D\) corrisponde alla PCA sulla matrice centrata dei dati \(X_c\).
+
+\begin{itemize}
+\tightlist
+\item
+  Dimostrazione:\\
+  Poiché \(d_2(i,j)^2={\sum_{l=1}^{p}{(x_{il}-x_{jl})^2}}=x_i^Tx_i+x_j^Tx_j-2x_i^Tx_j\), allora si può verificare che {[}10{]} :\\
+\item
+  \(D^2=\mathbb{d}\mathbb{1}^T+\mathbb{1}\mathbb{d}^T-2XX^T\)
+\end{itemize}
+
+, dove \(\mathbb{d}\) è il vettore colonna degli elementi diagonali di \(XX^T\).
+
+Quindi, poiché \(C_n\mathbb{1}=0\), allora:\\
+\(B=-\frac{1}{2}C_nD^2C_n=-\frac{1}{2}C_n(\mathbb{d}\mathbb{1}^T+\mathbb{1}\mathbb{d}^T-2XX^T)C_n=C_nXX^TC_n=C_nX(C_nX)^T=X_cX_c^T\) .
+
+Ora, sapendo che la SVD di \(X_c\) è \(X_c=U\Sigma V^T\), :\\
+\(B=X_cX_c^T=U\Sigma V^T(U\Sigma V^T)^T=U\Sigma V^TV\Sigma U^T=U\Sigma^2 U^T\).
+
+Considerando la decomposizione spettrale di \(B=QLQ^T\), ed essendo, per costruzione, \(B\) una matrice simmetrica e a valori reali - e, di conseguenza, Hermitiana - , per il Teorema Spettrale, se esiste una decomposizione spettrale di \(B\), allora questa è unica, a meno di permutazioni nell'ordine delle colonne delle matrici degli autovettori e degli autovalori e a meno di autovalori duplicati.\\
+Di conseguenza,\\
+\(B=QLQ^T=U\Sigma^2 U^T \implies Q=U \land L=\Sigma^2\).
+
+Per cui, essendo la matrice degli scores delle Componenti Principali di \(X_c\) pari a \(Z=X_c\Phi=U\Sigma\) e poiché gli embeddings \(Y_k\) sono uguali a \(Y_k=Q_k\sqrt{L_k}\), allora si ha che:\\
+\(Y_k=Q_k\sqrt{L_k}=U_k\Sigma_k\)\\
+\(\blacksquare\)
+
+Ciò significa una cosa molto importante: dal momento che, quando scegliamo di affrontare un problema di riduzione della dimensionalità dei dati tramite la PCA, stiamo implicitamente utilizzando le distanze euclidee nello spazio di partenza per effettuare un Multidimensional Scaling, stiamo ipotizzando che abbia senso utilizzare la distanza euclidea per metrizzare lo spazio delle \(X\) - che è, in sé, un'assunzione molto forte - . D'altro canto, abbiamo anche che, qualora decidessimo di utilizzare le distanze euclidee per compiere un Multidimensional Scaling su \(X\), allora siamo sicuri di ignorare qualsiasi tipo di legame non-lineare tra le diverse variabili.\\
+Tuttavia, come implicazione del precedente lemma, abbiamo che, nell'ambito del Multidimensional Scaling, la distanza euclidea ci permette di costruire matrici in spazi embedding di rango \(k\) che corrispondono alle migliori approssimazioni possibili di rango \(k\) della matrice \(X_c\), in ossequio al Teorema di Eckart-Young-Mirsky {[}11{]} .
+
+In sintesi, sebbene ragionare in termini euclidei ci consenta di ricostruire l'informazione nello spazio delle \(X\), lo scaling perde di efficienza qualora vi fossero delle strutture di relazione tra le variabili fortemente non-euclidee. Se il nostro obiettivo non è tanto quello di preservare le informazioni su \(X\), quanto le distanze tra le osservazioni di \(X\) all'interno dello spazio embedding, cambiando nozione di distanza possiamo ottenere l'effetto sperato.
+
+\subsection{ISOMAP}\label{isomap}
+
+\subsubsection{Esempio didattico}\label{esempio-didattico}
+
+Una distanza alternativa a quella euclidea, in realtà, non consiste necessariamente nel definitivo superamento della stessa, quanto in un suo riutilizzo che tenga conto di una località euclidea a fronte di una globalità che mostra aspetti fortemente non-euclidei.
+
+Ad esempio, immaginiamo di voler calcolare la distanza tra due punti sulla Terra, approssimandola a una sfera - per cui, la sua superficie esterna verrà approssimata a una circonferenza, il cui centro è idealmente il nucleo e il cui perimetro contiene mari e terraferma, ignorando le differenze in termini di altitudine per semplicità - .\\
+Supponiamo di voler quindi calcolare la distanza euclidea tra Fisciano e Wellington (Nuova Zelanda). Questa sarà data dalla lunghezza del segmento tratteggiato e colorato in verde scuro evidenziato nella fig.1 . Tuttavia, questo passerebbe sotto la superficie terrestre, avvicinandosi verso il centro, prima di riemergere dall'altra parte del globo.\\
+Invece, noi vorremmo una nozione di distanza che ci consenta di calcolare la distanza tra due punti muovendoci lungo la superficie, senza introdurre ``scoricatoie'' al di sotto di essa. A tale scopo, è stata introdotta la distanza geodetica, ovverosia la distanza tra due punti su una superficie curva, rappresentata, in questo caso, dalla lunghezza dell'arco di circonferenza evidenziato in blu.
+
+Tuttavia, ignorando per un attimo quella che è la struttura tridimensionale della Terra e concentrandoci su come noi siamo abituati a percepire ciò che ci circonda, se dovessimo calcolare la distanza tra due oggetti molto vicini tra loro - ad esempio, la distanza tra il piatto e il bicchiere su una tavola in cucina, o tra due palazzi tra loro adiacenti - sicuramente utilizzeremmo un righello o, in generale, strumenti che misurano la distanza in maniera rettilinea, in apparente contraddizione con quanto discusso in precedenza. Inoltre, siamo anche sicuri che quella che stiamo misurando tra i due oggetti, in assenza di vincoli esterni, è la distanza che noi percorreremmo seguendo la strada più breve possibile tra questi due punti.\\
+Se già però dobbiamo spostarci da un punto A a un punto B, in auto, all'interno della nostra città, dobbiamo tenere conto del fatto che non possiamo trapassare eventuali vincoli esterni, come edifici o corsi d'acqua, e che dobbiamo necessariamente muoverci su strade pubbliche, seguendo le indicazioni.\\
+Tuttavia, supponendo di conoscere già quale sia il percorso più breve che colleghi i punti di partenza e arrivo, possiamo discretizzarlo il più possibile, andando a considerare un numero molto più elevato di punti tra quello di partenza e quello di destinazione. Ecco che, quindi, possiamo immaginare la distanza percorsa come la somma di tante piccolissime distanze euclidee, punto a punto.
+
+Ora, supponendo di applicare la stessa logica per calcolare la distanza tra Fisciano e Wellington, sommando quindi un numero molto più elevato di distanze euclidee tra punti intermedi posti lungo la superficie terrestre, non stiamo facendo altro che approssimare la distanza geodetica tra Fisciano e Wellington utilizzando le distanze euclidee, tenendo conto, in maniera implicita, del vincolo dato dalla superficie stessa.
+
+Tutto questo, però, si sposa con il problema della riduzione della dimensionalità per un motivo ben preciso. Dal momento che ci interessa rappresentare solo ciò che è posto lungo la superficie terrestre, possiamo quindi immaginare che, al di sotto della stessa, non vi sia altro che il vuoto, ignorando quindi la struttura interna della Terra. Di conseguenza, poiché stiamo intrinsecamente lavorando su due dimensioni, possiamo decidere di rappresentare tutti i punti della superficie terrestre su un atlante bidimensionale; tuttavia, nel passare dalla rappresentazione tridimensionale a quella bidimensionale, dobbiamo tenere conto di un sistema di riferimento (e di uno spazio) che possa preservare il più possibile le distanze geodetiche originali. Questo è il motivo per cui si utilizzano le coordinate geografiche in termini di latitudine e longitudine, sulle quali possiamo comunque rappresentare le distanze euclidea e geodetica tra Fisciano e Wellington con cui abbiamo introdotto questo esempio didattico.
+
+Con questo approccio, però, paghiamo un prezzo molto importante: guardando al solo atlante, è impossibile ricostruire - anche con perdita di informazione - con esattezza le fattezze della superficie della Terra in termini tridimensionali, non mantenendo alcuna informazione, ad esempio, su quanto sia lungo il raggio terrestre, di quanto la Terra sia inclinata rispetto al suo asse, e, più in generale, di come la Terra sia definita (o definibile) geometricamente.\\
+Tuttavia, questo metodo ci consente di risparmiare una notevole quantità di informazione, preservando quanto più possibile le approssimazioni delle distanze geodetiche tra i punti rappresentati.
+\newpage
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-1-1} \end{center}
+
+\emph{fig.~1 e 2: distanza euclidea (tratteggiata, in verde) e distanza geodetica (linea continua, in blu) lungo la superficie terrestre (rappresentata come una sfera) e sull'atlante bidimensionale}
+
+\subsubsection{Formalizzazione}\label{formalizzazione}
+
+Prima di formalizzare matematicamente l'ISOMAP, è doveroso fare alcune premesse teoriche.\\
+In primis, definiamo cos'è una topologia.\\
+Dato un insieme \(X\), una collezione \(T\) di sottoinsiemi di \(X\) si definisce topologia se:\\
+* \(\emptyset \in T, X\in T\);\\
+* \(A\in T, B\in T \implies A\cup B \in T\);\\
+* \(A\in T, B\in T \implies A\cap B \in T\).
+
+Inoltre, la coppia \((X,T)\) si definisce spazio topologico.
+
+Adesso, se consideriamo due spazi topologici \(X\) e \(Y\), una funzione \(f: X\rightarrow Y\) si definisce omeomorfismo se:
+
+\begin{itemize}
+\tightlist
+\item
+  \(f\) è biettiva;
+\item
+  \(f\) è continua;
+\item
+  \(f^{-1}\) è continua.
+\end{itemize}
+
+Ora, data la definizione di intorno \(B_\epsilon(x)=\{y\in M : d(x,y)<\epsilon\}\), ovverosia l'insieme di tutti i punti distanti meno di \(\epsilon\) da un punto \(x\) fissato, un manifold si definisce come uno spazio topologico in cui ogni punto ha un intorno aperto omeomorfo a un intorno di uno spazio euclideo. In termini meno formali e più intuitivi, possiamo immaginare un manifold come uno scatter in cui, per ogni punto, possiamo costruire un intorno euclideo che ingloba i punti a esso più vicini. Senza quindi fare alcuna assunzione sulla struttura globale dello scatter stesso, stiamo dicendo che, se consideriamo delle piccole sezioni che circondano ogni punto, queste assumeranno caratteri euclidei - come nel caso della superficie terrestre nell'esempio precedente - . È da sottolineare come, in realtà, l'introduzione dei concetti topologici sopra descritti non sia da richiedersi necessariamente in maniera rigorosa per l'applicazione del metodo; tuttavia, è più che desiderabile lavorare con matrici di dati in cui la geometria degli stessi sia quantomeno manifold-like.
+
+In generale, fissata una misura di distanza \(d\), ci sono due modi diversi per stabilire quali sono i punti che appartengono a un intorno euclideo di un punto \(x\) fissato all'interno di un manifold. Il primo di questi consiste nel fissare arbitrariamente un numero \(k\ll n\) e, dopo aver calcolato le distanze euclidee tra \(x\) e tutti gli altri punti dello scatter, considerare come appartenenti all'intorno di \(x\) i \(k\) punti meno distanti da esso - i k Nearest-Neighbors di \(x\) - ; il secondo, invece, consiste nel selezionare tutti e soli i punti distanti meno di un \(\epsilon\) fissato da \(x\). Da notare che, mentre nel primo caso siamo sicuri del numero di neighbors di ogni \(x\), nel secondo caso gli intorni risultano essere di cardinalità variabile.\\
+Dopo aver individuato, per ogni \(x\), i punti appartenenti al rispettivo intorno, possiamo quindi costruire un grafo pesato \(G=(V,E,\omega)\), in cui i vertici \(V\) sono costituiti dai punti osservati, gli archi \(E\) hanno come estremi quei punti che sono tra loro Nearest-Neighbors e i pesi \(\omega\) degli archi sono dati dalle distanze euclidee tra gli estremi degli stessi.\\
+Dopodiché, a condizione di aver selezionato un valore di \(k\) o \(\epsilon\) tale da ottenere un grafo connesso - ovverosia un grafo in cui, per ogni coppia di vertici \((u,v)\), esista almeno un cammino che colleghi tra loro i due punti - , possiamo applicare l'algoritmo di Dijkstra {[}12{]} per la computazione delle distanze geodetiche stimate, sottoforma di distanze shortest-path all'interno del grafo.\\
+Tale algoritmo si compone principalmente di quattro step:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+  In primis, scegliamo un punto di partenza, e assegniamo a tale punto una distanza pari a 0. Tutti gli altri punti entrano a far parte dell'\,``unvisited set'', un insieme che contiene tutti i punti non ancora selezionati dall'algoritmo. Inizialmente, poniamo tutti questi punti a distanza infinita. Da questo momento in poi, per ``distanza'' si intende la lunghezza del cammino, all'interno del grafo, che collega due punti;
+\item
+  Se siamo alla prima iterazione, restiamo sul punto di partenza; altrimenti, dall'unvisited set, posizioniamoci in corrispondenza del punto a distanza minore da quello di partenza, a meno che l'unvisited set stesso non sia vuoto: in tal caso, usciamo dall'algoritmo;
+\item
+  Sommo la distanza già accumulata all'interno del grafo per giungere al punto corrente con le distanze euclidee tra questo e i suoi Nearest-Neighbors presenti all'interno dell'unvisited set. Qualora una di queste distanze, che coinvolge, quindi, il punto corrente e un punto non ancora ``visitato'' (tra i Nearest-Neighbors del punto corrente) fosse minore rispetto alla distanza precedentemente calcolata per giungere a quest'ultimo punto in uno degli step precedenti, allora la si aggiorna con l'ultima distanza calcolata al punto corrente;
+\item
+  Dopo aver esaurito i Nearest-Neighbor del punto corrente, lo si elimina dall'unvisited set e si ritorna al punto 2.
+\end{enumerate}
+
+Al termine dell'algoritmo, avremo quindi ottenuto la matrice delle distanze geodetiche stimate tra i punti di \(X\) , a partire da Neighborhoods di cardinalità \(k\) o raggio euclideo \(\epsilon\).
+
+Possiamo quindi effettuare un Multidimensional Scaling utilizzando questa matrice in qualità di matrice delle distanze, in luogo di quella delle distanze euclidee.\\
+Questo particolare tipo di Multidimensional Scaling, quindi, prende il nome di ISOMAP (Isometric Feature Mapping) {[}13{]} . Vi sono però due criticità importanti di questo metodo di riduzione da tenere a mente:
+
+\begin{itemize}
+\item
+  Innanzitutto, la matrice delle distanze geodetiche stimate non è semidefinita positiva: ciò significa che potrebbero esservi degli autovalori negativi. Di conseguenza, prima della selezione della dimensionalità dello spazio embedding tramite screeplot, ad esempio, bisognerà filtrare i soli autovalori non negativi, anche allo scopo della corretta definizione del prodotto \(Y_k=Q_k\sqrt{L_k}\);
+\item
+  In secondo luogo, non essendo più vero che \(B=-\frac{1}{2} C_nD^2C_n=X_cX_c^T\), applicando il Multidimensional Scaling sulle distanze geodetiche stimate si perde ogni relazione con lo spazio delle features. Ciò ribadisce, ancora una volta, come il Multidimensional Scaling in generale sia un metodo di riduzione della dimensionalità non della matrice dei dati, ma di una matrice di distanze.
+\end{itemize}
+
+Nonostante i limiti tecnici di questo metodo di riduzione, a volte può essere molto utile - o necessario - utilizzarlo, in particolar modo nel clustering. Infatti, metrizzare lo spazio in maniera differente può mettere in luce aspetti differenti della distribuzione, e, ad esempio, separare maggiormente determinati cluster da altri, come sarà evidente all'interno della sezione grafica e numerica del presente elaborato.
+
+\newpage
+
+\section{Metodologia}\label{metodologia}
+
+\subsection{Parte grafica}\label{parte-grafica}
+
+La parte applicativa consta di due sottosezioni, una di natura grafica e l'altra di natura numerica.\\
+Nella prima di queste, l'analisi verte sullo Swiss Roll, un particolare manifold che ha ispirato i \emph{toy problems} rivelatisi poi fondamentali per lo sviluppo del manifold learning e la Neighbourhood Component Analysis {[}13{]} . Su questo particolare dataset metteremo in luce i limiti della PCA nella ricostruzione a bassa dimensionalità dello spazio originale, le differenze tra ISOMAP e PCA, il calcolo delle distanze geodetiche stimate a partire dai grafi di prossimità kNN e la visualizzazione degli spazi embedding bidimensionali al variare di k, la selezione dell'iperparametro k e una semplice applicazione in termini di clustering basata sulla matrice delle distanze geodetiche approssimate selezionata.
+
+\subsection{Parte numerica}\label{parte-numerica}
+
+Nella seconda di queste, invece, verrà condotto un confronto numerico tra la PCA e l'ISOMAP su diversi dataset di benchmark disponibili su UCI Machine Learning Repository.
+
+Il primo di questi è il Wine Quality dataset {[}14{]}. Si tratta di un dataset in cui vengono raccolti dati relativi a \(p=12\) caratteristiche chimico/fisiche, nonché qualitative, di \(n=6497\) vini rossi e bianchi del nord del Portogallo. In particolare, una delle variabili di questo dataset, ``quality'', fa riferimento a uno score qualitativo del vino, da zero a dieci.
+
+Il secondo dataset è il Dry Bean dataset {[}15{]} . Questo si compone di 13611 osservazioni e 16 differenti variabili. Ogni osservazione è costituita da un fagiolo, e le relative variabili rappresentano caratteristiche sintetiche legate all'aspetto estetico dei fagioli stessi. Vi è inoltre una variabile categoriale, ``Class'', che fa riferimento alle diverse varietà di fagioli contenute all'interno del dataset (Seker, Barbunya, Bombay, Cali, Dermosan, Horoz e Sira).
+
+Infine, verrà considerato il Gene Expression Cancer RNA-Seq dataset {[}16{]}. Si tratta di un dataset di genomica con 801 osservazioni (pazienti) e 20531 variabili di natura genetica, alle quali va aggiunta una variabile categoriale concernente la tipologia di cancro di cui sono affetti i pazienti (BRCA: Breast Invasive Carcinoma, KIRC: Kidney Renal Carcinoma, LUAD: Lung Adenocarcinoma, PRAD: Prostate Adenocarcinoma, COAD: Colon Adenocarcinoma). Dal momento che, in questo caso, siamo in regime di dimensionalità elevata (\(p \gg n\)), l'impostazione metodologica dell'analisi concernente questo dataset sarà diversa da quelli precedenti; questa verrà affrontata nella sottosezione delle applicazioni numeriche riguardante questo specifico dataset.
+
+\subsubsection{Data pre-processing}\label{data-pre-processing}
+
+Dal momento che i dataset precedentemente introdotti sono caratterizzati da un numero piuttosto elevato di unità osservate, considerando che l'ISOMAP è un metodo di riduzione basato su una matrice di dissimilarità - e non sulla matrice dei dati originali - , che potrebbe richiedere tempi di computazione piuttosto elevati, verrà innanzitutto operato un partizionamento basato su campionamento stratificato dei dataset rispetto a una variabile categoriale, in modo da lavorare parallelamente su folds di dimensioni ridotte mantenendo l'omogeneità dei dati nello spazio delle features originali.\\
+Dopodiché, dopo aver selezionato le sole variabili numeriche continue, poiché i metodi di riduzione oggetto della nostra analisi sono sensibili alle scale di misurazione, dal momento che si basano su nozioni di varianza o distanza euclidea, verrà effettuata la standardizzazione dei dati su ogni fold.
+
+\subsubsection{Selezione di p e k}\label{selezione-di-p-e-k}
+
+Successivamente, per diversi valori di \(k\), laddove \(k\) è l'iperparametro della costruzione del grafo kNN a partire dal quale vengono stimate le distanze geodetiche, verranno tracciati gli screeplot della varianza cumulata media, con relativa deviazione standard, spiegata dai primi \(p\) autovalori strettamente positivi della matrice di Gram \(B_k=-\frac{1}{2}C_nD_k^2C_n\) (dove \(D_k\) è la matrice delle distanze geodetiche stimate a partire dal grafo kNN per un certo valore di \(k\) e \(C_n\) è la matrice di centratura), per valutarne la stabilità al variare di \(k\) e per selezionare la dimensione dello spazio embedding \(p'\) in base al criterio empirico dell'elbow: verrà quindi scelta quella dimensione \(p'\) a partire dalla quale l'effetto marginale sulla varianza cumulata ottenuto considerando lo spazio embedding della dimensione immediatamente successiva inizia a essere trascurabile.\\
+Una volta selezionato \(p'\), verrà affrontato il problema della selezione di \(k\). Il valore di \(k\) selezionato sarà quello che minimizza la Residual Variance:
+
+\begin{itemize}
+\tightlist
+\item
+  \(RV_k = 1-R^2(D_{G_k}, D_{Y_k})\)
+\end{itemize}
+
+, dove \(R^2\) è il quadrato della correlazione, \(D_{G_k}\) è la matrice delle distanze geodetiche stimate ottenuta per un certo valore di \(k\) e \(D_{Y_k}\) è la matrice delle distanze euclidee all'interno dello spazio embedding \(p'\)-dimensionale {[}13{]} .\\
+Poiché ISOMAP è un metodo di riduzione della dimensionalità delle distanze geodetiche stimate all'interno di spazi embedding di dimensione ridotta in termini euclidei, l'idea è che un buon embedding presenti distanze euclidee che esprimano un'elevata correlazione quadratica con le distanze geodetiche stimate. Si tratta chiaramente di un metodo di validazione interna, non potendo conoscere le distanze geodetiche vere e proprie - e, quindi, potendoci esprimere in termini di reconstruction error solo in relazione alle distanze geodetiche stimate - .
+
+\subsubsection{Confronto tra PCA e ISOMAP}\label{confronto-tra-pca-e-isomap}
+
+Confrontare PCA e ISOMAP presenta notevoli difficoltà, in primis perché la PCA è un metodo di riduzione della dimensionalità dei dati centrati nello spazio delle features (quindi, di una matrice di dimensione \((n \times p)\) , dove \(n\) è la numerosità del campione e \(p\) è il numero di features), mentre ISOMAP è un metodo di riduzione delle distanze geodetiche stimate al quadrato double-centrate (quindi, di una matrice di dimensione \((n \times n)\) ). Di conseguenza, a meno che i valori di \(n\) e \(p\) non siano troppo diversi tra loro, dopo aver applicato i due metodi, a parità di spazio occupato in memoria, i rapporti tra il numero di elementi nello spazio originale e quelli nello spazio ridotto saranno estremamente differenti.\\
+Per questa ragione, si ritiene opportuno confrontare PCA e ISOMAP non sulla base di questi ultimi, bensì in termini di reconstruction error, Kruskal Stress-1 e Trustworthiness, fissato lo spazio occupato in memoria dalle matrici ottenute applicando i due metodi, in relazione ai valori di \(k\) e \(p\) selezionati nei punti precedenti.\\
+I reconstruction error verranno espressi in termini di differenze in norma di Frobenius \(\vert \vert D_{true}-D_{embedding} \vert \vert\) , dove \(D_{true}\) è data, nel caso della PCA, dalle distanze nello spazio delle features dei dati standardizzati, mentre nel caso dell'ISOMAP è data dalla matrice delle distanze geodetiche approssimate; \(D_{embedding}\), invece, è data dalla matrice delle distanze euclidee nello spazio della matrice \(X_k\) ricostruita utilizzando le prime \(k\) componenti principali per quanto riguarda la PCA, mentre è data dalla matrice delle distanze euclidee nello spazio embedding \(p\)-dimensionale nel caso dell'ISOMAP.\\
+Il Kruskal Stress-1 è invece dato da {[}10{]}:
+
+\begin{itemize}
+\tightlist
+\item
+  \(\sigma_1=\sqrt{\frac{\sum_{i<j}({d_{ij}-\delta{i_j})^2}}{\sum_{i<j}{\delta_{ij}^2}}}\)
+\end{itemize}
+
+, dove \(d_{ij}\) è la distanza euclidea approssimata tra \(i\) e \(j\) nello spazio embedding, mentre \(\delta_{ij}\) è la distanza geodetica approssimata, nel caso dell'ISOMAP, oppure la distanza euclidea nello spazio delle features dei dati centrati, nel caso della PCA.\\
+A differenza del reconstruction error in termini di norma di Frobenius, che non è normalizzato, il denominatore del Kruskal Stress-1 ci consente di interpretare la qualità del metodo di riduzione utilizzato in termini del valore del rapporto stesso. In particolare, se {[}17{]} :
+
+\begin{itemize}
+\item
+  \(\sigma_1 \leq 0.025 \rightarrow\) la riduzione è di qualità eccellente;
+\item
+  \(0.025 < \sigma_1 \leq 0.05 \rightarrow\) la riduzione è di ottima qualità;
+\item
+  \(0.05 < \sigma_1 \leq 0.1 \rightarrow\) la riduzione è di discreta qualità;
+\item
+  \(0.1 < \sigma_1 \leq 0.2 \rightarrow\) la riduzione è di scarsa qualità;
+\item
+  \(\sigma_1 > 0.2 \rightarrow\) la riduzione è di pessima qualità;
+\end{itemize}
+
+Dopodiché, PCA e ISOMAP verranno confrontate in termini di Trustworthiness. Essa si definisce come {[}18{]} :
+
+\begin{itemize}
+\tightlist
+\item
+  \(T(k_t)=1-\frac{2}{nk_{t}(2n-3k_{t}-1)} \sum_{i=1}^n \sum_{j \in U_{k_t}(i)} (r(i,j)-k_t)\)
+\end{itemize}
+
+, dove \(k_t\) è il parametro che determina l'ampiezza del Neighborhood rispetto al quale viene calcolato l'indice, \(n\) è il numero di osservazioni, \(U_{k_t}(i)\) è l'insieme dei punti tali che sono tra i \(k_t\) Nearest Neighbors di \(i\) nello spazio embedding ma non nello spazio originale e \(r(i,j)\) è il rank del punto \(j\) rispetto a \(i\) nello spazio originale.
+
+L'intuizione dietro alla Trustworthiness è quella secondo cui, qualora l'embedding riesca a preservare molto bene le caratteristiche locali dello spazio di partenza, i punti vicini all'interno di quest'ultimo devono esserlo anche all'interno dello spazio embedding. Di conseguenza, se \(T(k_t)\) è prossimo a 1, allora vi è una pressoché perfetta preservazione locale, mentre, se \(T(k_t)\) è prossimo a 0, allora vi è una forte distorsione locale.\\
+Se, ad esempio, per PCA e ISOMAP, i valori di Trustworthiness non fossero troppo diversi tra loro, ciò significa che il dataset oggetto della nostra analisi è fortemente lineare, per cui non vi è alcun motivo di ricorrere, in generale, a metodologie di Manifold Learning in luogo della più classica PCA.\\
+Nell'utilizzare questa particolare metrica, si selezionerà un \(k_t > k\), laddove \(k\) è l'iperparametro utilizzato per costruire il grafo kNN dal quale vengono stimate le distanze geodetiche per l'ISOMAP, allo scopo di valutare gli effetti sulla distorsione dovuti sia alla riduzione della dimensionalità all'interno dello spazio embedding, sia dalla scelta stessa di \(k\).
+
+Infine, verranno confrontati, numericamente e graficamente, i clustering ottenuti tramite k-Medoids nello spazio delle componenti principali e nello spazio embedding \(p\)-dimensionale dell'ISOMAP, mediante metriche come il Criterio di Caliński-Harabasz (CHC) e l'Average Silhouette Width (ASW) {[}19{]} {[}20{]} . Questo allo scopo di analizzare l'effetto che ciascuno dei due metodi di riduzione oggetto d'esame produce in termini di separazione dei cluster all'interno degli spazi embedding considerati. In particolare, come distanze di riferimento, non verranno prese in considerazione quelle euclidee negli spazi embedding o ricostruiti, bensì quelle negli spazi originali - ovverosia quelle euclidee nel caso della PCA e quelle geodetiche stimate nel caso dell'ISOMAP, in modo da riflettere l'effetto delle approssimazioni sulla separazione stessa dei cluster.
+
+\newpage
+
+\section{Swiss Roll}\label{swiss-roll}
+
+La nostra analisi si concentrerà adesso sullo Swiss Roll con \(n=1000\), ovverosia un particolare tipo di manifold definito dall'equazione:
+
+\begin{center}
+$(X,Y,Z) = \begin{bmatrix} \sqrt{2+2x_1}cos(2\pi \sqrt{2+2x_1}) \\ \sqrt{2+2x_1}sin(2\pi \sqrt{2+2x_1}) \\ 2x_2 \end{bmatrix}$   
+\end{center}
+
+, dove \(X=[X_1,X_2]^T\) è una variabile casuale uniforme continua bivariata, a marginali indipendenti, definita sull'intervallo \([-1,+1]^2\) {[}21{]} .
+
+Uno Swiss Roll, quindi, non è altro che un manifold tridimensionale definito a partire da una variabile casuale uniforme continua bivariata - a marginali indipendenti - , in particolare da trasformazioni coseno e seno sugli assi \(X\) e \(Y\) della prima marginale e da due volte la seconda marginale sull'asse \(Z\). Poiché per la definizione di uno Swiss Roll sono necessarie solo due marginali, e sebbene il manifold sia definito in \(\mathbb{R^3}\), possiamo asserire che questo sia intrinsecamente bidimensionale.\\
+Questo manifold deve il nome alla sua forma, che ricorda molto quella di un tronchetto (Swiss Roll in inglese), come possiamo apprezzare dalle illustrazioni 3D ottenute mediante i package R IDmining, rgl e compositions {[}22{]} {[}23{]} {[}24{]} , nonché dalle sezioni bidimensionali (fig.~2,3,4 e 5).\\
+Sui piani \(XZ\) e \(YZ\) lo scatter appare come una nube di punti, con qualche sporadico addensamento, privo di pattern specifici. Sul piano \(XY\) è invece evidente la spirale caratteristica dello Swiss Roll.
+
+\subsection{PCA sullo Swiss Roll}\label{pca-sullo-swiss-roll}
+
+Adesso, consideriamo l'Analisi delle Componenti Principali condotta sullo Swiss Roll, focalizzandoci in particolare sullo scatter della matrice degli scores (fig.~6).\\
+Dal momento che le Componenti Principali ricercano relazioni lineari tra le variabili, allo scopo di esprimere la varianza originale in funzione delle marginali della matrice degli scores, e poiché \(X\) e \(Y\) esprimono tra loro un legame di natura estremamente non-lineare, quest'ultimo sfugge completamente alla prima Componente Principale, che cattura essenzialmente la sezione verticale del tronchetto. Di conseguenza, la seconda e la terza componente principale vanno quasi a replicare la struttura originale della spirale, con un accenno di prospettiva.\\
+Allo scopo di analizzare meglio le Componenti Principali, possiamo osservare la matrice dei loadings e lo screeplot, nella tabella e nella figura successive (tab. 1 e fig.~7). Dalla matrice dei loadings possiamo notare quanto già intuito in precedenza guardando agli scatter delle Componenti Principali. Infatti, la prima di esse è esplicata prevalentemente dall'asse \(Z\), mentre nella seconda prevalgono i contributi di \(X\) rispetto a \(Y\) e \(Z\) - ciò spiega come mai lo scatter tra le prime due Componenti Principali è disposto in diagonale - ; la terza, invece, non è spiegata da \(Z\), ma solo da \(X\) e \(Y\) - in misura maggiore da quest'ultima - .
+
+\newpage
+
+\includegraphics[width=1.875in,height=\textheight,keepaspectratio]{images/Screenshot 2026-01-28 135447.png} \includegraphics[width=1.875in,height=\textheight,keepaspectratio]{images/Screenshot 2026-01-28 135523.png} \includegraphics[width=1.875in,height=\textheight,keepaspectratio]{images/Screenshot 2026-01-28 135620.png}
+
+\emph{fig.~2,3,4: Visualizzazioni 3D dello Swiss Roll}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-3-1} \end{center}
+
+\emph{fig.~5: Sezioni bidimensionali dello Swiss Roll}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-4-1} \end{center}
+
+\emph{fig.~6: Sezioni bidimensionali della matrice degli scores}
+
+\newpage
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lrrr}
+\hline
+\textbf{Loadings:} & \textbf{Comp.1} & \textbf{Comp.2} & \textbf{Comp.3} \\ \hline
+x & 0.287 & 0.797 & 0.531 \\
+y & -0.188 & -0.496 & 0.847 \\
+z & 0.939 & -0.343 & 0.000 \\ \hline
+\end{tabular}
+\end{table}
+
+\emph{tab. 1: Matrice dei loadings delle PC sullo Swiss Roll}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-5-1} \end{center}
+
+\emph{fig.~7: Screeplot delle Componenti Principali sullo Swiss Roll}
+
+Lo screeplot comunica altri dettagli interessanti: la prima Componente Principale, da sola, cumula circa il 41.3\% della varianza, mentre la seconda il 33.4\% e la terza il 25.3\%. Nonostante, quindi, le prime due PC catturino tutta la variabilità imputabile all'altezza del tronchetto, lasciano comunque inesplicata una quota di variabilità non trascurabile.
+
+Per comprendere meglio la struttura di quest'ultima, guardiamo la ricostruzione dello Swiss Roll (nello spazio originario) ottenuta considerando le prime due componenti principali (fig.~8).\\
+Essendo il rango della matrice ricostruita pari a 2 (e non 3), era inevitabile che si perdesse l'informazione relativa a una delle tre sezioni. In questo caso, tutta l'informazione relativa al piano \(XY\) - quindi, alla spirale del tronchetto - è andata perduta, nonostante, come analizzato all'interno del paragrafo dedicato allo Swiss Roll, servano solo informazioni relative a due parametri per ricostruire l'intera figura.
+
+Da qui nasce l'esigenza di trovare un metodo alternativo alla PCA per effettuare una riduzione che tenga conto anche di strutture di variabilità non euclidee e relazioni tra variabili fortemente non-lineari.
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-6-1} \end{center}
+
+\emph{fig.~8: Sezioni bidimensionali della ricostruzione dello Swiss roll ottenuta attraverso le prime due Componenti Principali}
+
+\subsection{Distanze geodetiche e ISOMAP sullo Swiss Roll}\label{distanze-geodetiche-e-isomap-sullo-swiss-roll}
+
+In primis, possiamo calcolare le approssimazioni delle distanze geodetiche per i punti dello Swiss Roll, in modo tale da considerare una misura di distanza che tenga conto della struttura superficiale del manifold - quindi, della sua dimensionalità intrinseca - . Supponiamo, per semplicità di visualizzazione, e solo per questo punto, di voler lavorare su uno Swiss Roll con \(n=300\) osservazioni, e di voler approssimare le distanze geodetiche tra i punti tramite grafi kNN per \(k=2, k=5\) e \(k=30\), in modo tale da valutare l'effetto dell'iperparametro \(k\) sui grafi stessi. I grafi sono inoltre illustrati graficamente tramite il layout di Fruchterman-Reingold {[}25{]} , con l'ausilio del package R igraph {[}26{]} , dopo aver fissato il seed (fig.~9, 10 e 11).
+Tali rappresentazioni mettono in risalto quello che è l'impatto dell'iperparametro \(k\) sulla costruzione dei grafi kNN. In particolare, per \(k=2\), possiamo notare come vi siano delle regioni di punti isolati, per cui il grafo risulta non connesso, ed è quindi impossibile procedere alla computazione delle distanze shortest path tra tutte le coppie di punti - di conseguenza, non è possibile approssimare le distanze geodetiche per questo valore di \(k\) - .\\
+Per \(k = 30\), invece, poiché ogni punto è collegato con il 10\% dell'intero manifold, buona parte degli archi del grafo non rappresenta altro che ``scorciatoie'' che esulano completamente dalla struttura superficiale del manifold, per cui non si riesce a catturare correttamente la dimensionalità intrinseca della topologia stessa.\\
+Di conseguenza, se per un valore troppo piccolo di \(k\) non riusciamo a ottenere grafi connessi e se per un valore troppo grande di \(k\) catturiamo essenzialmente la sua struttura euclidea, è particolarmente conveniente selezionare valori moderati di \(k\), come ad esempio \(k=5\). Infatti, in questo caso, ogni punto è collegato con un numero sufficiente di neighbors, in termini euclidei, da poter ricostruire la struttura intrinseca del manifold nella sua interezza.
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-7-1} \end{center}
+
+\emph{fig.~9,10,11: Rappresentazioni dei grafi kNN dei punti dello Swiss Roll per \(k=2\), \(k=5\) e \(k=30\)}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-8-1} \end{center}
+
+\emph{fig.~12,13,14,15: Osservazioni negli spazi embedding bidimensionali per \(k=4\), \(k=6\), \(k=10\) e \(k=30\)}
+
+Per evidenziare ancora meglio la funzione e le peculiarità dell'ISOMAP, in relazione alla precedente discussione sulle approssimazioni delle distanze geodetiche e sul parametro di tuning \(k\), possiamo considerare le seguenti illustrazioni (fig.~12,13,14 e 15). Esse raffigurano le osservazioni del dataset dello Swiss Roll originale (con \(n=1000\)) nello spazio embedding ISOMAP in due dimensioni, con l'aggiunta degli archi di collegamento tra i punti all'interno del grafo kNN, per diversi valori di \(k\).
+
+Applicando l'ISOMAP sullo Swiss Roll, stiamo provando a ``srotolare'' le osservazioni originali all'interno di uno spazio a dimensioni inferiori (in questo caso, uno spazio bidimensionale) che tenti di preservare le dissimilarità geodetiche stimate a partire da un dato grafo di dissimilarità.\\
+Riguardo quest'ultimo aspetto, possono essere condotte altre riflessioni concernenti l'iperparametro \(k\). Possiamo notare, infatti, come, per \(k=30\), l'ISOMAP non riesca correttamente a spiegare il manifold lungo le due dimensioni embedding, proprio perché stiamo collegando tra loro punti che sono molto distanti in termini di superficie. D'altro canto, \(k=4\) è il più piccolo valore di \(k\) che ci consente di ottenere un grafo privo di punti isolati - condizione necessaria ai fini della computazione delle distanze geodetiche - , mentre per \(k=6\) e \(k=10\) le connessioni sono di più e i grafi risultano più fitti, pur preservando un'ottima estensione bidimensionale nello spazio embedding.\\
+Tuttavia, in base alla metodologia di validazione prescelta, potremmo preferire un valore alternativo di \(k\), sebbene \(k=4\), come abbiamo visto poc'anzi, sia quello che ci allontani il più possibile dal considerare le distanze euclidee originali.
+
+Simili deduzioni possono essere anche condotte qualora si decidesse di operare tramite grafi di prossimità con intorni euclidei di raggio \(\epsilon\).
+
+\subsection{Validazione interna della riduzione}\label{validazione-interna-della-riduzione}
+
+Poiché non possiamo confrontare stime differenti delle distanze geodetiche ottenute tramite grafi rispetto a una nozione di errore (o di accuracy), non si può parlare propriamente di ``validazione'' di \(k\), o della stessa metodologia di riduzione utilizzata - in presenza di rumore nei dati, ISOMAP potrebbe non essere efficiente {[}27{]} - . Tuttavia, esistono diverse metriche atte ad aiutarci in ciò, basate su caratteristiche desiderabili delle approssimazioni delle distanze geodetiche e degli embeddings.
+
+Innanzitutto, possiamo guardare alla frazione di varianza di \(B=-\frac{1}{2}C_nD^2C_n\) spiegata dai primi tre autovalori di \(B\) per diversi valori di \(k\). Va innanzitutto sottolineato come, in questo caso, non stiamo guardando alla varianza dei dati nello spazio originale dello Swiss Roll (avrebbe anche poco senso, come analizzato in 5.3), ma alla varianza nello spazio della matrice delle distanze geodetiche stimate, a partire dalla quale è possibile ricostruire gli embeddings - e non approssimazioni dello Swiss Roll originale - (fig.~16) .\\
+La cosa interessante è che i primi tre autovalori cumulano meno del 50\% della varianza \(\forall k \in [4,10]\) . Ciò è proprio dovuto dal fatto che non stiamo riducendo la matrice dei dati originali, bensì quelle delle distanze geodetiche stimate per diversi valori di \(k\) (che, in questo caso, hanno dimensione \((1000 \times 1000)\) ). Di conseguenza, basare la scelta di \(k\) sulla sola capacità dei primi tre autovalori di catturare un certo quantitativo di varianza della matrice delle distanze geodetiche stimate al quadrato potrebbe essere piuttosto fuorviante.
+
+\newpage
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-9-1} \end{center}
+
+\emph{fig.~16: Percentuale di varianza nello spazio delle distanze geodetiche stimate spiegata dai primi tre autovalori di \(B\), per diversi valori di \(k\)}
+
+Infatti, sarebbe molto meglio selezionare \(k\) sulla base di uno strumento di validazione interna che tenga conto della relazione tra le distanze euclidee tra i punti nello spazio embedding e le loro stime delle distanze geodetiche, come ad esempio la varianza residua, già introdotta nella parte metodica.
+
+Possiamo quindi visualizzare come varia \(RV\) per \(k=4,\dots,20\) per embedding bidimensionali (fig.~17) .\\
+Dal grafico, possiamo constatare come, per valori crescenti di \(k\in[4,15]\), la varianza residua scenda, prima di risalire vertiginosamente, specialmente nell'intervallo \([18,20]\). Potremmo quindi selezionare, per la computazione della matrice delle distanze geodetiche stimate, \(k=15\), essendo 15 quel valore di \(k\) che minimizza la varianza residua; tuttavia, qualora invece volessimo preservare maggiormente la località, potremmo muoverci lungo il gomito, e quindi considerare \(k=8\) o \(k=9\), ad esempio.\\
+In tal senso, potrebbe essere interessante andare a confrontare graficamente come appaiono gli scatter negli embeddings bidimensionali per \(k=9\) e \(k=15\) (fig.~18,19) .
+\newpage
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-10-1} \end{center}
+
+\emph{fig.~17: Varianza residua (RV) per diversi valori di k}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-11-1} \end{center}
+
+\emph{fig.~18,19: Embeddings bidimensionali per \(k=9\) e \(k=15\)}
+
+In effetti, non notiamo differenze rilevanti tra i due scatter - non a caso, anche per \(k=9\), la varianza residua è estremamente bassa - ; tuttavia, in talune circostanze, potrebbe essere utile mantenere un valore più basso di \(k\), per evitare il rischio di introdurre scorciatoie in presenza di un rumore più accentuato, mentre in altri casi (come in questo) possiamo brutalmente considerare il \(k\) che minimizza la varianza residua, in modo tale da ridurre la complessità nel calcolo delle distanze geodetiche approssimate.
+
+Vi sono altre metodologie di selezione/validazione interna, che tengono conto anche di altri aspetti, come la differenza nelle somme delle distanze geodetiche per diversi valori di \(k\) {[}29{]} , a riprova di come la selezione di \(k\) o la validazione del clustering siano problemi tutt'altro che banali.
+
+\subsection{ISOMAP e clustering}\label{isomap-e-clustering}
+
+L'ISOMAP non è soltanto utile per produrre spazi embedding che tentino di preservare le distanze geodetiche riducendo la dimensionalità dei dati, ma anche perché, essendovi associato il problema di validazione interna e selezione dell'iperparametro \(k\) relativo alla matrice delle distanze geodetiche stimate, possiamo utilizzare quest'ultima come matrice di dissimilarità nell'ambito di task di clustering.
+
+Supponiamo, ad esempio, di voler effettuare un clustering dello Swiss Roll utilizzando l'algoritmo PAM per il K-Medoids, con un numero di cluster pari a 5. Possiamo quindi visualizzare i pairs plot dello Swiss Roll andando a evidenziare, con colori diversi, i punti appartenenti a ciascuno dei cluster così ottenuti (fig.~20).\\
+È evidente non solo come i cluster non siano adeguatamente separati tra loro, ma anche come, lungo la spirale, punti appartenenti a pieghe diverse della stessa appartengano allo stesso cluster. Ciò accade proprio perché, in questa fase, stiamo completamente ignorando la struttura non euclidea del tronchetto.\\
+Invece, questa verrebbe recuperata qualora decidessimo di applicare il PAM su una matrice di distanze geodetiche stimate. In particolare, in virtù di quanto discusso nel punto precedente, possiamo ricorrere alla matrice delle distanze geodetiche stimate tramite grafo kNN con \(k=15\).\\
+A questo punto, il problema non è tanto più quello di selezione dell'iperparametro \(k\) per la stima delle distanze geodetiche, quanto quello di selezione del numero di cluster.\\
+Dal momento che stiamo partendo da una nozione di distanza che, per costruzione, tiene conto dei punti più vicini in termini euclidei a un punto dato, potrebbe essere interessante utilizzare come metrica di selezione il criterio di Caliński-Harabasz (CHC) {[}19{]} . Questo rappresenta un criterio di selezione del numero \(K\) di cluster basato su una caratteristica desiderabile globale di un buon clustering, ovverosia quella di cumulare molta più dissimilarità tra elementi di cluster diversi che non tra elementi all'interno di uno stesso cluster, ma senza aumentare di troppo il valore di \(K\).\\
+Di conseguenza, abbiamo utilizzato un criterio di località per la stima delle distanze geodetiche e utilizzeremo un criterio globale per la selezione del numero di cluster.
+\newpage
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-12-1} \end{center}
+
+\emph{fig.~20: Clustering sullo Swiss Roll, con \(K=5\) cluster, tramite distanze euclidee}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-13-1} \end{center}
+
+\emph{fig.~21: CHC per diversi numeri di cluster \(K\)}
+
+A questo punto, possiamo analizzare il grafico che descrive i valori del CHC per numeri di cluster diversi (fig.~21).\\
+Possiamo notare come 2 sia il numero di cluster che massimizza il CHC, per cui potremmo sceglierlo come numero di cluster all'interno della nostra analisi. Tuttavia, possiamo anche sacrificare un po' di CHC per andare su un numero di cluster che potrebbe essere un po' più indicativo rispetto all'avere due soli cluster. Ad esempio, possiamo scegliere di lavorare con \(K=4\) cluster, e di conseguenza visualizzare il pairs plot dello Swiss Roll andando a evidenziare i cluster così ottenuti (fig.~22).\\
+L'impatto visivo ottenuto in questo modo è estremamente diverso da quello visto prima. Infatti, possiamo notare come, lungo la spirale, i punti appartenenti ai diversi cluster siano ben separati, andando a costruire una sorta di gradiente dal nero al blu spostandoci dall'esterno verso l'interno. Sull'asse verticale, invece, non abbiamo una separazione evidente tra i diversi cluster, ma questo è da ricondursi a come sia definito lo scatter dei punti sull'asse \(Z\), a partire cioè da una variabile casuale uniforme continua indipendente da quella che definisce la spirale.
+\newpage
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-14-1} \end{center}
+
+\emph{fig.~22: Clustering sullo Swiss Roll, con \(K=5\) cluster, tramite distanze geodetiche approssimate}
+
+\newpage
+
+\section{Confronti numerici}\label{confronti-numerici}
+
+\subsection{Wine dataset}\label{wine-dataset}
+
+Cominciamo la trattazione dei benchmark numerici con il Wine dataset, già introdotto nella sezione metodologica.\\
+Dopo aver partizionato tramite campionamento stratificato sulla variabile categoriale \emph{quality} il dataset originale in 5 folds (ognuno dei quali ha una numerosità campionaria compresa tra \(n=1298\) e \(n=1301\)), aver selezionato le sole variabili numeriche continue e aver operato la loro standardizzazione, possiamo procedere alla computazione delle matrici delle distanze geodetiche stimate a partire dai grafi di prossimità kNN, con \(k \in [5,25]\), per ognuno dei fold. Dopodiché, si può procedere al calcolo dei \(B_k\), nonché alle relative decomposizioni spettrali; di conseguenza, possiamo rappresentare, \(\forall k \in [5, 16]\) - per semplicità - , la percentuale di varianza cumulata di \(B\) dalle prime \(p=15\) dimensioni embedding (fig.~23) .\\
+Una doverosa considerazione risiede nel fatto che, poiché \(B\) ha dimensione \((n \times n)\), allora anche le matrici degli autovettori e degli autovalori hanno dimensione \((n \times n)\). Specialmente quando la dimensione intrinseca della topologia sulla quale stiamo lavorando non è inferiore rispetto a quella data dalla sua rappresentazione nello spazio delle features, potrebbe accadere, come in questo caso, che le prime \(p\) dimensioni, dove \(p\) è il numero di features del dataset originale, non catturino una percentuale completamente soddisfacente della varianza di \(B\). Ciò ribadisce non solo come \(p\) sia del tutto irrilevante ai fini dell'ISOMAP, ma soprattutto come il problema di riduzione affrontato dall'ISOMAP sia in relazione a una matrice di distanze, e non di dati.\\
+In questo caso, infatti, possiamo apprezzare come le prime 16 dimensioni embedding, per ogni valore di \(k\) compreso tra 5 e 16, catturino meno del 60\% della dispersione della matrice gramiana delle distanze geodetiche approssimate. Al variare di \(k\), non notiamo differenze rilevanti nella varianza cumulata dalle prime 16 dimensioni, per cui possiamo affermare che il problema della selezione della dimensionalità dello spazio embedding è stabile rispetto all'input \(k\) nel range considerato.\\
+Applicando il criterio dell'elbow, potremmo selezionare ad esempio \(p=8\), quindi di lavorare con spazi embedding a otto dimensioni.\\
+Fissata quindi la dimensione dello spazio embedding \(p=8\), possiamo concentrarci sul problema della selezione di \(k \in [5,35]\), osservando il grafico della varianza residua media - con relative error bar - al variare di \(k\) (fig.~24) . A differenza di quanto accade per lo Swiss Roll, per i valori di \(k\) considerati abbiamo che l'andamento della varianza residua è decrescente al crescere di \(k\); in particolare, nel range preso in considerazione, osserviamo il minimo proprio per \(k=35\), con il trend mediamente decrescente della varianza residua che assume una pendenza molto meno marcata verso la fine. Ciò è probabilmente dovuto dal fatto che i dati che stiamo osservando non hanno un'evidente struttura non-lineare - testimoniando, ancora una volta, come la dimensionalità intrinseca dei dati nello spazio delle features standardizzate non sia minore rispetto a quella nominale - .\\
+In base al criterio di selezione introdotto nella parte metodologica, possiamo quindi scegliere \(k=35\), pur non trattandosi di una selezione ottimale, essendo la varianza residua minima all'interno del range considerato proprio in corrispondenza del suo estremo; tuttavia, il solo fatto che il trend decrescente della varianza residua media sia meno marcato verso la fine implica come la scelta di un qualsiasi \(k>35\) non produca alcun effetto considerevole sulla qualità degli embedding.
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-15-1} \end{center}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-15-2} \end{center}
+
+\emph{fig.~23: Screeplot medio per \(k=5, \dots , 16\) - Wine dataset}
+
+Possiamo quindi confrontare la PCA e l'ISOMAP, sulla base degli iperparametri scelti in precedenza.\\
+Dal momento che lavorare con embedding 8-dimensionali implica salvare una matrice di dimensione \((1300 \times 8)\), assumendo \(n=1300\), per un totale di 10400 elementi, per ottenere un numero simile di elementi salvati in memoria tramite PCA dobbiamo considerare la matrice ricostruita ottenuta a partire dalle prime 8 componenti principali, dal momento che, per salvarla in memoria, basta conservare le prime 8 colonne della matrice degli scores (quindi, una sottomatrice di dimensioni \((1300 \times 8)\) ) e le prime 8 righe della matrice trasposta dei loadings (che costituiranno, quindi, una matrice di dimensione \((8 \times 11)\) ), per un totale di 10488 elementi.\\
+In questo modo, il rapporto tra la dimensionalità originale e quella dello spazio ricostruito è largamente a favore dell'ISOMAP, seppur a pressoché parità in termini di spazio occupato in memoria. Non potendo bilanciare entrambi questi valori, si preferisce equilibrare il secondo.\\
+Dallo screeplot medio della PCA (fig.~25), possiamo notare che le prime otto componenti principali cumulano più del 94\% della varianza nello spazio delle features standardizzate. Tuttavia, come già discusso nella parte metodologica, non è possibile confrontare questi due metodi sulla base degli screeplot; di conseguenza, ricorriamo a misure di sintesi come la differenza in norma di Frobenius tra le matrici di input e quelle ricostruite, il Kruskal Stress-1 e la Trustworthiness (tab. 2) . Nonostante la distanza di Frobenius tra la matrice delle distanze euclidee originali nello spazio delle features standardizzate e la matrice delle stesse nello spazio ricostruito tramite le prime 8 componenti principali sia minore rispetto alla distanza tra la matrice delle distanze geodetiche stimate e quella delle distanze euclidee nello spazio embedding, i valori di Kruskal Stress-1 ci suggeriscono come, in realtà, entrambi i metodi di riduzione siano qualitativamente validi, con la PCA che presenta un'ottima capacità di preservare le distanze euclidee nello spazio delle feature, mentre l'ISOMAP preserva le distanze geodetiche nello spazio embedding (in termini euclidei) con una distorsione leggermente maggiore. Ciò viene ribadito anche dai valori relativi alla Trustworthiness, con \(k_t=45\): i Neighbors all'interno dello spazio dei dati standardizzati tendono a esserlo anche all'interno degli embedding 8-dimensionali della PCA, e la stessa cosa, con una distorsione leggermente maggiore, possiamo affermarla anche per i punti all'interno dello spazio della matrice delle distanze geodetiche in relazione alla matrice embedding 8-dimensionale per \(k=35\). I risultati suggeriscono che lo spazio dei dati originali standardizzati presenta strutture di variabilità fortemente lineari, per cui non si ravvede la necessità di utilizzare metodi di riduzione alternativi alla PCA.
+
+Per quanto concerne il clustering, possiamo confrontare i k-Medoids, nello spazio dei dati standardizzati ricostruiti tramite le prime 8 componenti principali e nello spazio embedding a 8 dimensioni dell'ISOMAP, ottenuti, \(\forall k \in [2,10]\) (dove \(k\) in questo caso rappresenta il numero di cluster), utilizzando le distanze euclidee per la PCA e geodetiche stimate per l'ISOMAP, tramite ASW e CHC (fig.~26, 27, 28, 29) . In riferimento all'ISOMAP, possiamo notare come il numero di cluster che, in media, massimizza sia l'ASW, sia il CHC è 2, mentre, nel caso della PCA, il CHC viene massimizzato per la suddivisione in 3 cluster, sebbene l'ASW venga massimizzata quando si suddivide in 2 cluster.\\
+In generale, i valori di CHC e di ASW, in media, sono più elevati nel caso dell'ISOMAP. Ciò significa che, in relazione alle distanze geodetiche stimate, il k-Medoids tende a separare maggiormente i cluster nello spazio embedding 8-dimensionale dell'ISOMAP, in relazione alle distanze geodetiche stimate, rispetto a quanto avviene nello spazio dei dati standardizzati ricostruiti attraverso le prime 8 componenti principali in relazione alle distanze euclidee nello spazio delle features originali standardizzate. Ciò potrebbe essere dovuto dal fatto che, per costruzione, le distanze geodetiche stimate tra due punti che non sono neighbors tra loro sono più elevate rispetto alle distanze euclidee tra gli stessi, inflazionando il CHC e l'ASW, essendo queste ultime basate sulle dissimilarità stesse.\\
+Possiamo evincere ciò guardando anche ai valori di ASW e CHC, al variare del numero di cluster, per la PCA utilizzando come riferimento le distanze geodetiche stimate in luogo delle distanze euclidee (fig.~30 e 31) . Infatti, le curve che otteniamo sia per il CHC che per l'ASW sono pressoché identiche - per forma - a quelle osservate in precedenza per la PCA rispetto alle distanze euclidee; tuttavia, le scale dei grafici cambiano sensibilmente. Di conseguenza, possiamo affermare che le differenze in termini di valori di CHC e ASW tra ISOMAP e PCA sono semplicemente dovute all'oversmoothing indotto dalle distanze geodetiche.
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-16-1} \end{center}
+
+\emph{fig.~24: varianza residua al variare di k per il Wine dataset}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-17-1} \end{center}
+
+\emph{fig.~25: screeplot della varianza dello spazio delle features standardizzate catturata dalle prime 10 PC, in termini di media e deviazione standard - Wine dataset}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lccc}
+\hline
+\textbf{Metodo} & \textbf{Distanza di Frobenius} & \textbf{Kruskal Stress-1} & \textbf{Trustworthiness ($k_t = 45$)} \\ 
+\hline
+ISOMAP & $607.15 \pm 29.22$ & $0.073 \pm 0.0032$ & $0.954 \pm 0.002$ \\
+PCA & $296.36 \pm 12.95$ & $0.049 \pm 0.0021$ & $0.988 \pm 0.001$ \\
+\hline
+\end{tabular}
+\end{table}
+
+\emph{tab. 2: Distanza di Frobenius, Kruskal Stress-1 e Trustworthiness (con \(k_t=45\)) medi, con deviazione standard, per il Wine dataset}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-18-1} \end{center}
+
+\emph{fig.~26, 27, 28, 29, 30 e 31: valori di CHC e ASW per PCA rispetto alle distanze euclidee (fig.~26 e 27), ISOMAP (fig.~28 e 29) e PCA (fig.~30 e 31) rispetto alle distanze geodetiche per il Wine dataset}
+
+\subsection{Dry Bean Dataset}\label{dry-bean-dataset}
+
+L'analisi di questo dataset seguirà una metodologia molto simile a quella precedentemente utilizzata per il Wine dataset. Anche in questo caso, procediamo in primis a suddividere, tramite campionamento stratificato sulla variabile \emph{class}, il dataset originale in 5 folds - che avranno una numerosità campionaria compresa tra \(n=2720\) e \(n=2723\) - , prima di standardizzare ognuno di questi in maniera indipendente. Dopodiché, possiamo procedere alla rappresentazione dei grafici concernenti la quantità di varianza cumulata dai primi 10 autovalori della matrice gramiana delle distanze geodetiche stimate \(\forall k \in [22, 33]\), laddove \(k\) è l'iperparametro del grafo kNN utilizzato per la stima delle distanze geodetiche (fig.~32) . Anche in questo caso, il problema della selezione della dimensionalità embedding è stabile rispetto a \(k\), e, applicando il criterio del gomito, possiamo ad esempio scegliere di lavorare con embedding 5-dimensionali, andando a cumulare, in media, circa il 70\% della varianza della matrice \(B\).\\
+Fissata quindi la dimensionalità embedding, valutiamo la varianza residua al variare di \(k\in [22,33]\), allo scopo di selezionare quel valore di \(k\) che la minimizza (fig.~33) . Sia in termini di media che di deviazione standard, possiamo notare che, per \(k \in [22,26]\), osserviamo solo delle lievissime fluttuazioni, mentre si ha un minimo per \(k=27\), prima di un'immediata risalita, seguita da un trend lievemente discendente e una nuova stabilizzazione. Il fatto che il minimo valore di \(k\) tale da ottenere grafi kNN connessi per ognuno dei 5 fold sia 22 ci impedisce di vedere cosa accadrebbe a un livello di granularità più fine, all'interno del quale avremmo potuto osservare un andamento diverso della curva.\\
+Per quanto affermato in precedenza, possiamo quindi selezionare \(k=27\) per la costruzione del nostro grafo kNN, prima di confrontare la riduzione operata tramite ISOMAP con le prime 5 componenti principali della PCA tramite lo screeplot delle componenti principali (fig.~34), le distanze di Frobenius, la Trustworthiness (con \(k_t=45\)) e il Kruskal Stress-1 tra gli spazi embedding e le distanze di partenza - euclidee nello spazio delle features standardizzate per la PCA, geodetiche stimate per l'ISOMAP - (tab. 3) . Sebbene i valori di Trustowrthiness e Stress siano molto elevati per l'ISOMAP, per la PCA lo sono ancora di più. Se è vero, quindi, che la PCA è molto efficace nel preservare le distanze euclidee delle features originali standardizzate, così come le loro relazioni lineari, e che l'ISOMAP riesce a conservare bene le caratteristiche locali della distribuzione, abbiamo maggiori evidenze di come in realtà i dati potrebbero distribuirsi in maniera lineare.\\
+Infine, guardando ai valori di ASW e CHC per i clustering k-Medoids su embedding ISOMAP e PCA (fig.~35, 36, 37, 38), possiamo notare come, nel caso del Wine dataset, nuovamente , ASW e CHC per l'ISOMAP siano più elevate; inoltre, l'ASW viene massimizzato per due cluster sia per l'ISOMAP che per la PCA, mentre esse massimizzano il CHC per quattro e due cluster rispettivamente. In questo caso, l'effetto indotto dalle distanze geodetiche stimate sui valori di CHC ed ASW è molto più peculiare rispetto a quanto avveniva per il Wine dataset: infatti, andando a rappresentare i valori di CHC e ASW per la PCA rispetto alle distanze geodetiche stimate (fig.~39 e 40), possiamo notare come, se per l'ASW non vi sono differenze particolari con la PCA rispetto alle distanze euclidee, il CHC, in questo caso, viene massimizzato per quattro cluster. Ciò è probabilmente dovuto dal fatto che, essendo il CHC basato sul rapporto tra dispersione tra cluster e dispersione intra-cluster, le distanze geodetiche vadano ad inflazionare sensibilmente la prima lasciando pressoché inalterata la seconda - alla luce del fatto che la Trustworthiness sia anche estremamente elevata - .
+Per apprezzare questa differenza, nonché come i clustering (a due cluster) ottenuti tramite PCA e ISOMAP differiscano tra loro, possiamo guardare agli scatter dei punti del primo fold, colorati a seconda del cluster di appartenenza, nelle prime due dimensioni degli spazi embedding (fig.~41 e 42) . Possiamo immediatamente notare come, all'interno delle prime due dimensioni embedding ISOMAP, uno dei due cluster sia molto più separato rispetto all'altro, sebbene quello a sinistra sia molto più numeroso rispetto all'altro. Anche nel caso delle prime due dimensioni della matrice degli scores della PCA riscontriamo un blocco di punti piuttosto separato rispetto all'altro, sebbene il confine tra i due cluster sia posto all'interno del blocco a Sud-Ovest. Ciò testimonia come sia la PCA che l'ISOMAP, a parità di dimensionalità embedding, siano due metodi di riduzione molto validi su questo dataset, ma che mettono in luce aspetti più o meno simili della distribuzione, in modo diverso.
+
+\newpage
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-19-1} \end{center}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-19-2} \end{center}
+
+\emph{fig.~32: Screeplot medio per \(k=22, \dots , 33\) - Dry Bean Dataset}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-20-1} \end{center}
+
+\emph{fig.~33: Varianza residua al variare di \(k\) per il Dry Bean Dataset}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-21-1} \end{center}
+
+\emph{fig.~34: screeplot della varianza dello spazio delle features standardizzate catturata dalle prime 10 PC, in termini di media e deviazione standard - Dry Bean dataset}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lccc}
+\hline
+\textbf{Metodo} & \textbf{Distanza di Frobenius} & \textbf{Kruskal Stress-1} & \textbf{Trustworthiness ($k_t = 45$)} \\ 
+\hline
+ISOMAP & $838.85 \pm 60.83$ & $0.032 \pm 0.0067$ & $0.986 \pm 0.0011$ \\
+PCA & $250.68 \pm 9.15$ & $0.016 \pm 0.0005$ & $0.999 \pm 7.7 e-05$ \\
+\hline
+\end{tabular}
+\end{table}
+
+\emph{tab. 3: Distanza di Frobenius, Kruskal Stress-1 e Trustworthiness (con \(k_t=45\)) medi, con deviazione standard, per il Dry Bean dataset}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-22-1} \end{center}
+
+\emph{fig.~35, 36, 37, 38, 39 e 40: valori di CHC e ASW per PCA rispetto alle distanze euclidee (fig.~35 e 36), ISOMAP (fig.~37 e 38) e PCA (fig.~39 e 40) rispetto alle distanze geodetiche per il Dry Bean Dataset}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-23-1} \end{center}
+
+\emph{fig.~41 e 42: rappresentazione dei cluster nello spazio delle prime due dimensioni embedding ISOMAP (fig.~41) e nello spazio delle prime due componenti della matrice degli scores della PCA (fig.~42)}
+
+\subsection{Gene Expression Cancer RNA-Seq Dataset}\label{gene-expression-cancer-rna-seq-dataset}
+
+Dal momento che, in questo caso, il numero di variabili \(p\) è molto maggiore rispetto al numero di osservazioni \(n\), e poiché, in regime di dimensionalità elevata, vale la seguente proprietà, \(\forall x \in X\) {[}27{]} :
+
+\begin{itemize}
+\tightlist
+\item
+  \(\frac{\max_{j}||x-x_j||-\min_{j}||x-x_j||}{\min_{j}||x-x_j||} \rightarrow 0\) , se \(p \rightarrow \infty\)
+\end{itemize}
+
+, allora non è opportuno considerare le distanze della matrice originale dei dati. Inoltre, per questa stessa ragione, la stima delle distanze geodetiche a partire dai grafi kNN perde di stabilità; di conseguenza, si ritiene opportuno, in alternativa, considerare le distanze della matrice delle prime \(p' < n\) colonne della matrice degli scores della PCA sulla matrice dei dati standardizzati.
+
+In particolare, condurremo tre diverse analisi: in primis, considereremo le prime 50 colonne della matrice degli scores, poi le prime 100 e infine le prime 200, allo scopo di analizzare il comportamento della PCA e dell'ISOMAP al variare del numero di componenti principali utilizzate per la computazione della matrice delle distanze euclidee di partenza. Dal momento che tutte le matrici oggetto della nostra analisi contengono soltanto 801 osservazioni, non è necessario ricorrere a campionamento stratificato per ammortizzare i tempi di computazione delle matrici di distanze.
+
+Dopo aver calcolato la matrice delle distanze euclidee tra le osservazioni nello spazio delle prime 50 colonne della matrice degli scores delle Componenti Principali della matrice dei dati standardizzati, possiamo tracciare, per diversi valori di \(k\), i grafi kNN e le rispettive matrici delle distanze geodetiche stimate; dopodiché, possiamo osservare i grafici della varianza cumulata dai primi 16 autovalori della matrice gramiana delle distanze geodetiche stimate al quadrato (fig.~43). Dal momento che l'andamento delle curve è piuttosto simile, sebbene, per valori crescenti di \(k\), le percentuali di varianza spiegate a parità di autovalori considerati diventino sempre più basse, possiamo applicare il criterio del gomito per la selezione della dimensione dello spazio embedding, fissandola ad esempio a 7. Successivamente, possiamo scegliere l'iperparametro \(k\) per la costruzione del grafo kNN applicando il criterio della varianza residua (fig.~44) . In questo caso, il \(k\) che minimizza la stessa è pari a 7.
+
+Una volta fissate la dimensione dello spazio embedding e la matrice delle distanze geodetiche stimate che andremo a utilizzare, possiamo quindi confrontare, in ossequio al criterio della parità dello spazio occupato in memoria, la riduzione ISOMAP così ottenuta con la PCA ottenuta considerando le prime 7 componenti principali - in questo modo, entrambi gli embedding hanno dimensione \((801 \times 7)\) - (tab. 4) . Possiamo notare come, in termini di Kruskal Stress-1, la riduzione apportata dalla PCA sia di pessima qualità, mentre questa migliora notevolmente considerando l'ISOMAP in relazione alle distanze geodetiche stimate della matrice ridotta degli scores, nonostante la distanza in norma di Frobenius tra la matrice delle distanze geodetiche stimate e la matrice delle distanze euclidee nello spazio embedding ISOMAP sia più elevata rispetto a quella tra le distanze euclidee nell'embedding PCA e le distanze nello spazio degli scores. Anche la Trustworthiness dell'ISOMAP è più elevata rispetto a quella che riscontriamo per la PCA.
+
+Per quanto concerne il clustering tramite k-Medoids, abbiamo che i valori di CHC e ASW per l'ISOMAP vengono massimizzati per 6 cluster, mentre il CHC per la PCA viene massimizzata per 4 cluster e l'ASW per 5 cluster (fig.~45, 46, 47 e 48) . Per analizzare ancor meglio le differenze tra i due metodi di riduzione su questo particolare dataset, possiamo visualizzare i cluster nello spazio delle prime due dimensioni embedding ISOMAP e nello spazio delle prime due componenti principali, fissando, per omogeneità, il numero di cluster a 5 (fig.~49 e 50) . Se nel caso della PCA ci appare più naturale separare il blocco di punti posto più a destra in un cluster separato da tutti gli altri, ammassati nella parte sinistra del piano definito dalle prime due componenti principali, per quanto riguarda l'embedding ISOMAP possiamo apprezzare come i cluster - a dispetto di quanto accade nella regione a sud-ovest dello scatter, dove due cluster si compenetrano - siano più separati tra loro. Curiosamente, i cluster evidenziati in nero e in blu scuro sono costituiti da punti disposti in linea retta, mentre gli altri tre cluster non hanno forme ben definite; ciò può essere dovuto dal modo in cui le distanze euclidee sugli embedding ISOMAP metrizzano lo spazio della matrice gramiana delle distanze geodetiche stimate.
+
+\newpage
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-24-1} \end{center}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-24-2} \end{center}
+
+\emph{fig.~43: Screeplot medio per \(k=5, \dots , 16\) - Cancer dataset, prime 50 PC}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-25-1} \end{center}
+
+\emph{fig.~44: varianza residua al variare di k per il Cancer dataset, prime 50 PC}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lccc}
+\hline
+\textbf{Metodo} & \textbf{Distanza di Frobenius} & \textbf{Kruskal Stress-1} & \textbf{Trustworthiness ($k_t = 15$)} \\ 
+\hline
+ISOMAP & $30786.26$ & $0.082$ & $0.982$ \\
+PCA & $30329.95$ & $0.236$ & $0.967$ \\
+\hline
+\end{tabular}
+\end{table}
+
+\emph{tab. 4: Distanza di Frobenius, Kruskal Stress-1 e Trustworthiness (con \(k_t=15\)) per il Cancer dataset, prime 50 PC}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-26-1} \end{center}
+
+\emph{fig.~45, 46, 47 e 48: valori di CHC e ASW per PCA (fig.~45 e 46) e ISOMAP (fig.~47 e 48) per il Cancer dataset, prime 50 PC}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-27-1} \end{center}
+
+\emph{fig.~49 e 50: clustering 5-Medoids ottenuti nello spazio delle prime due dimensioni embedding ISOMAP (fig.~49) e nello spazio delle prime due componenti principali (fig.~50) del Cancer dataset, prime 50 PC}
+
+Possiamo adesso ripetere l'esperimento per le prime 100 componenti principali.
+
+Per quanto concerne i grafici delle varianze cumulate spiegate dai primi 17 autovalori della matrice di Gram delle distanze geodetiche stimate per diversi valori di \(k\) (fig.~51) , il comportamento delle curve è molto simile a quanto osservato partendo dalle prime 50 colonne della matrice degli scores. Di conseguenza, possiamo continuare a lavorare con embedding 7-dimensionali. Fissata quindi la dimensione degli embedding, possiamo procedere alla selezione di \(k\), tramite residual variance (fig.~52) . Anche in questo caso, il valore di \(k\) che minimizza la varianza residua è 7, per cui scegliamo di lavorare con la matrice delle distanze geodetiche stimate ottenuta per \(k=7\) .
+
+Quindi, è possibile confrontare l'embedding ISOMAP così ottenuto con l'embedding della PCA sulle prime 7 componenti principali, in termini di distanza di Frobenius tra le matrici delle distanze nello spazio embedding e nello spazio originale, di Kruskal Stress-1 e di Trustworthiness (tab. 5) . In particolare, a parità di dimensionalità degli embedding, anche in questo caso possiamo osservare come la riduzione operata dall'ISOMAP presenti qualità nettamente migliori rispetto a quella data dalla PCA in termini di Stress e di Trustworthiness: quindi, anche partendo dalla matrice delle prime 100 PC, abbiamo che l'ISOMAP preserva meglio le caratteristiche locali e le distanze geodetiche stimate rispetto a quanto la PCA non preservi le caratteristiche dello spazio di partenza.
+
+Infine, possiamo guardare ai valori di ASW e CHC per l'ISOMAP e la PCA (fig.~53, 54, 55 e 56) , nonché a come appare il clustering operato tramite k-Medoids, con 5 clulster, sullo spazio delle prime due componenti dello spazio embedding dell'ISOMAP (fig.~57) . Se, nel caso dell'ISOMAP, il numero di cluster che massimizza il CHC è 5 - lo stesso che massimizza anche l'ASW - , nel caso della PCA il CHC viene massimizzato per 2 cluster, nonostante l'ASW venga massimizzato per 5 cluster anche per la PCA. Ciò potrebbe essere dovuto dal fatto che, in termini lineari, vi siano dei punti che cumulino molta dissimilarità all'interno dei loro cluster rispetto ai cluster più vicini a loro, aspetto che potrebbe non essere catturato dal CHC, essendo una metrica di validazione interna del clustering di natura globale, a differenza dell'ASW, che costituisce invece una media di separazioni locali.\\
+Rispetto al clustering ottenuto nello spazio embedding ISOMAP partendo dalle prime 50 componenti principali, in questo caso la separazione dei cluster appare più evidente nelle prime due dimensioni embedding. Persiste la presenza di due cluster disposti prettamente in linea retta, a nord-ovest e a nord-est, mentre i restanti tre cluster sono prevalentemente disposti uno in basso, un altro in un'area più centrale del grafico e il terzo verso destra.
+
+Infine, ripetiamo l'esperimento partendo dalla matrice delle prime 200 colonne della matrice degli scores della PCA sui dati standardizzati.\\
+Anche in questo caso, possiamo osservare lo stesso pattern visto in precedenza per quanto concerne la varianza catturata dagli autovalori della matrice di Gram delle distanze geodetiche stimate per diversi valori di \(k\) (fig.~58) ; di conseguenza, possiamo scegliere di lavorare con embedding 7-dimensionali. Ancora una volta, il valore di \(k\) che minimizza la varianza residua è 7 (fig.~59), e, a parità di dimensionalità delle matrici embedding, ancora una volta l'ISOMAP presenta metriche migliori di Trustworthiness e Stress rispetto alla PCA (tab. 6) . Per quanto riguarda il clustering tramite k-Medoids, si ripete lo stesso scenario che abbiamo incontrato lavorando a partire dalla matrice delle distanze sulle prime 100 componenti principali: infatti, CHC e ASW per l'ISOMAP vengono massimizzate per 5 cluster, mentre il CHC per la PCA viene massimizzato per 2 cluster e l'ASW per 5 (fig.~60, 61, 62, 63) .
+
+I cluster ottenuti nell'embedding ISOMAP (fig.~64) , visualizzati nelle prime due dimensioni, sono effettivamente molto separati tra loro - in particolare, quattro dei cinque cluster sono disposti in ognuna delle 4 ``direzioni cardinali'' dello scatter, mentre uno di questi è in posizione centrale - . Molto significativo è il confronto che possiamo fare con la rappresentazione nello spazio delle prime due dimensioni embedding delle tipologie di cancro cui sono affetti i pazienti (fig.~65) : è infatti evidente la corrispondenza pressoché equivalente tra i cinque cluster individuati in precedenza e le classi. Nonostante il clustering sia un problema di unsupervised learning, il fatto che ci sia una stretta relazione tra i cluster k-Medoids e le classi potrebbe significare che, effettivamente, le classi originali sono piuttosto separate tra loro in termini geodetici.
+\newpage
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-28-1} \end{center}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-28-2} \end{center}
+
+\emph{fig.~51: Screeplot medio per \(k=5, \dots , 16\) - Cancer dataset, prime 100 PC}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-29-1} \end{center}
+
+\emph{fig.~52: varianza residua al variare di k per il Cancer dataset, prime 100 PC}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lccc}
+\hline
+\textbf{Metodo} & \textbf{Distanza di Frobenius} & \textbf{Kruskal Stress-1} & \textbf{Trustworthiness ($k_t = 15$)} \\ 
+\hline
+ISOMAP & $37073.82$ & $0.089$ & $0.980$ \\
+PCA & $39369.19$ & $0.288$ & $0.955$ \\
+\hline
+\end{tabular}
+\end{table}
+
+\emph{tab. 5: Distanza di Frobenius, Kruskal Stress-1 e Trustworthiness (con \(k_t=15\)) per il Cancer dataset, prime 100 PC}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-30-1} \end{center}
+
+\emph{fig.~53, 54, 55 e 56: valori di CHC e ASW per PCA (fig.~53 e 54) e ISOMAP (fig.~55 e 56) per il Cancer dataset, prime 100 PC}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-31-1} \end{center}
+
+\emph{fig.~57: clustering 5-Medoids ottenuto nello spazio delle prime due dimensioni embedding ISOMAP del Cancer dataset, prime 100 PC}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-32-1} \end{center}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-32-2} \end{center}
+
+\emph{fig.~58: Screeplot medio per \(k=5, \dots , 16\) - Cancer dataset, prime 200 PC}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-33-1} \end{center}
+
+\emph{fig.~59: varianza residua al variare di k per il Cancer dataset, prime 200 PC}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lccc}
+\hline
+\textbf{Metodo} & \textbf{Distanza di Frobenius} & \textbf{Kruskal Stress-1} & \textbf{Trustworthiness ($k_t = 15$)} \\ 
+\hline
+ISOMAP & $41573.15$ & $0.093$ & $0.979$ \\
+PCA & $48154.97$ & $0.331$ & $0.942$ \\
+\hline
+\end{tabular}
+\end{table}
+
+\emph{tab. 6: Distanza di Frobenius, Kruskal Stress-1 e Trustworthiness (con \(k_t=15\)) per il Cancer dataset, prime 200 PC}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-34-1} \end{center}
+
+\emph{fig.~60, 61, 62 e 63: valori di CHC e ASW per PCA (fig.~60 e 61) e ISOMAP (fig.~62 e 63) per il Cancer dataset, prime 200 PC}
+
+\begin{center}\includegraphics{tesi_01_files/figure-latex/unnamed-chunk-35-1} \end{center}
+
+\emph{fig.~64: clustering 5-Medoids ottenuto nello spazio delle prime due dimensioni embedding ISOMAP del Cancer dataset, prime 200 PC}
+
+\emph{fig.~65: classi delle tipologie di cancro nello spazio delle prime due dimensioni embedding ISOMAP del Cancer dataset, prime 200 PC}
+
+Possiamo sintetizzare il confronto condotto partendo dalle distanze euclidee delle osservazioni nelle prime 50, 100 e 200 colonne della matrice degli scores rispetto all'ISOMAP e alla PCA (tab. 7, 8) . Notiamo come i valori di Stress e Trustworthiness, sia per la PCA, sia per l'ISOMAP, peggiorino all'aumentare del numero di componenti principali a partire dalle quali tracciamo le distanze di partenza; ciò potrebbe essere dovuto da una maggiore difficoltà nel preservare le distanze o le caratteristiche locali all'aumentare della dimesionalità per entrambi i metodi di riduzione. Tuttavia, come abbiamo notato precedentemente, vi è un'elevata aderenza tra i cluster ottenuti nello spazio embedding dell'ISOMAP e le classi di cancro, e questa aumenta all'aumentare delle componenti principali iniziali. Ciò è anche testimoniato dalle variazioni nel numero \(k^*\) dei cluster ottimali per CHC e ASW per le diverse configurazioni iniziali.
+
+In definitiva, per questo specifico dataset, l'ISOMAP, a parità di dimensionalità dell'embedding, è molto più informativa rispetto alla PCA, sia in termini di caratteristiche locali dello scatter, sia in termini di clustering.
+\newpage
+
+\begin{table}[h]
+\centering
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lccccc}
+\hline
+\textbf{PCA iniziale} & \textbf{Stress ISOMAP} & \textbf{Stress PCA} & \textbf{Trustworthiness ISOMAP} & \textbf{Trustworthiness PCA} \\ 
+\hline
+50 & $0.082$ & $0.236$ & $0.982$ & $0.967$ \\
+100 & $0.089$ & $0.288$ & $0.980$ & $0.955$ \\
+200 & $0.093$ & $0.311$ & $0.979$ & $0.942$ \\
+\hline
+\end{tabular}
+}
+\end{table}
+
+\begin{table}[h]
+\centering
+\resizebox{\textwidth}{!}{
+\begin{tabular}{lcccc}
+\hline
+\textbf{PCA iniziale} & \textbf{k* CHC ISOMAP} & \textbf{k* ASW ISOMAP} & \textbf{k* CHC PCA} & \textbf{k* ASW PCA} \\ 
+\hline
+50 & $6$ & $6$ & $4$ & $5$ \\
+100 & $5$ & $5$ & $2$ & $5$ \\
+200 & $5$ & $5$ & $2$ & $5$ \\
+\hline
+\end{tabular}
+}
+\end{table}
+
+\emph{tab. 7 e 8: metriche di Stress, Trustworthiness, CHC e ASW per ISOMAP e PCA per le diverse PCA iniziali}
+
+\section{Conclusioni}\label{conclusioni}
+
+Come analizzato all'interno dell'elaborato, PCA e ISOMAP rispondono a due concetti molto diversi di riduzione della dimensionalità. Se nel primo caso assumiamo che la relazione di dipendenza prevalente tra le variabili sia di tipo lineare (o, equivalentemente, che i dati si distribuiscano all'interno di uno spazio euclideo), nel secondo partiamo dalla sola ipotesi, meno restrittiva, per cui ogni punto ha un intorno euclideo, a costo della perdita di informazione sulle variabili originali, nonché di una maggiore complessità in termini computazionali e di spazio. Qualora la struttura dei dati fosse effettivamente lineare, ISOMAP potrebbe essere addirittura deleterio ai fini della riduzione, anche in termini di preservazione delle geometrie locali, dal momento che è più inefficiente in termini di spazio occupato in memoria, come abbiamo visto per i dataset Wine e Dry Bean; tuttavia, in regime di dimensionalità elevata, laddove la concezione stessa di spazio metrico è molto labile, potrebbe essere particolarmente utile, in combinazione con una PCA preliminare, ricorrere agli embedding ISOMAP, in modo tale da evidenziare meglio le distanze lungo il manifold tra le osservazioni, andando a indurre distanze più elevate tra osservazioni non-Nearest Neighbors tra loro. Questo è proprio ciò che accade nel caso del Cancer dataset, in cui il clustering 5-Medoids riconduce quasi perfettamente alle classificazioni originali.\\
+In conclusione, non solo abbiamo constatato come PCA e ISOMAP non siano necessariamente alternative dicotomiche, ma anche come, inevitabilmente, la scelta di un determinato metodo di riduzione (e i suoi relativi iperparametri) sia da condurre in seguito ad approfondite analisi dello scatter dei punti, andando a mettere in risalto determinati aspetti della distribuzione piuttosto che altri e costituendo il viatico per diverse interpretazioni dei risultati delle analisi successive.
+
+\emph{La statistica è la matematica contemplazione delle tre domande di Gauguin: ``Da dove veniamo? Chi siamo? Dove andiamo?''}
+
+\newpage
+
+\section{Riferimenti bibliografici}\label{riferimenti-bibliografici}
+
+{[}1{]} L. van der Maaten, E. O. Postma, and J. van den Herik, ``Dimensionality Reduction: A Comparative Review'', Jan.~2009, {[}Online{]} \url{https://lvdmaaten.github.io/publications/papers/TR_Dimensionality_Reduction_Review_2009.pdf} (pag.2)
+
+{[}2{]} S. Axler, ``Linear Algebra Done Right (fourth edition)'', 2024, Springer Cham, \url{https://doi.org/10.1007/978-3-031-41026-0} (pag. 277)
+
+{[}3{]} H. Karau, A. Konwinski, P. Wendell, and M. Zaharia, ``Learning Spark: Lightning-Fast Big Data Analytics'', 2015, O'Reilly Media, Inc.~, ISBN: 978-1-4493-5862-4 (pag. 233)
+
+{[}4{]} X. Chen, M.R. Lyu, I. King, ``Toward Efficient and Accurate Covariance Matrix Estimation on
+Compressed Data'', in Proceedings of the 34th International Conference on Machine Learning, Sydney, Australia, PMLR 70, 2017 (sez. 1)
+
+{[}5{]} eigen: Spectral Decomposition of a Matrix, base (version 3.6.2), R Documentation: \url{https://www.rdocumentation.org/packages/base/versions/3.6.2/topics/eigen}
+
+{[}6{]} LAPACK: Linear Algebra Package, Version 3.12.1, netlib.org/lapack
+
+{[}7{]} J.W. Demmel, O.A. Marques, B.N. Parlett, and C. Vömel, Performance and Accuracy of LAPACK's Symmetric Tridiagonal Eigensolvers, in SIAM Journal on Scientific Computing, Apr.~2008, 30(3):1508-1526, \url{DOI:10.1137/070688778} (sez. 1)
+
+{[}8{]} X. Li, S. Wang, Y. Cai, Tutorial: Complexity analysis of Singular Value Decomposition and its variants, arXiv:1906.12085 (pag. 8)
+
+{[}9{]} D. Wilimitis, Manifold Learning: Introduction and Foundational Algorithms. Mathematical Theory with Examples and Applications in Python, \url{https://github.com/drewwilimitis/Manifold-Learning}
+
+{[}10{]} I. Borg, P.J.F. Groenen, Modern Multidimensional Scaling. Theory and Applications, 2005, Springer New York, NY, ISBN: 978-0-387-25150-9 (pag. 526)
+
+{[}11{]} Yao-Liang Yu, D. Schuurmans, ``Rank/Norm Regularization with Closed-Form Solutions: Applications to Subspace Clustering'', 2012, arXiv:1202.3772 (Theorem 1)
+
+{[}12{]} E.W. Dijkstra, A note on two problems in connexion with graphs. Numer. Math. 1, 269--271 (1959) (Problem 2) . \url{https://doi.org/10.1007/BF01386390}
+
+{[}13{]} J.B. Tenenbaum, V. de Silva, J.C. Langford, ``A Global Geometric Framework for Nonlinear Dimensionality Reduction'', Science, 290, 2319-2323, Dec.~2000, \url{https://doi.org/10.1126/science.290.5500.2319}
+
+{[}14{]} P. Cortez, A. Cerdeira et al.~, Modeling wine preferences by data mining from physicochemical properties, Decision Support Systems, 47, 547-553, 2009, DOI: 10.1016/j.dss.2009.05.016
+
+{[}15{]} M. Koklu, I. A. Özkan, Multiclass classification of dry beans using computer vision and machine learning techniques, Computers and Electronics in Agriculture, 2020, DOI: 10.1016/j.compag.2020.105507
+
+{[}16{]} S. Fiorini, gene expression cancer RNA-Seq, DOI: 10.24432/C5R88H
+
+{[}17{]} J. B. Kruskal, Multidimensional scaling by optimizing goodness of fit to a
+nonmetric hypothesis, Psychometrika, 29, 1-27
+
+{[}18{]} S. Kaski, J. Nikkilä et al.~, Trustworthiness and metrics in visualizing similarity of gene expression, BMC Bioinformatics, 4, 48, 2003. \url{https://doi.org/10.1186/1471-2105-4-48}
+
+{[}19{]} T. Caliński, J. Harabasz, A dendrite method for cluster analysis, Communications in Statistics, 3, 1-27, 1974. \url{https://doi.org/10.1080/03610927408827101}
+
+{[}20{]} F. Batool, C. Hennig, Clustering with the Average Silhouette Width, Computational Statistics \& Data Analysis, 158, 2021. \url{https://doi.org/10.1016/j.csda.2021.107190}
+
+{[}21{]} J.A. Lee and M. Verleysen, ``Nonlinear Dimensionality Reduction'', Springer New York, NY, \url{https://doi.org/10.1007/978-0-387-39351-3} (pag. 173)
+
+{[}22{]} J. Golay, M. Laib, ``IDmining: Intrinsic Dimension for Data Mining'', \url{https://cran.r-project.org/package=IDmining}
+
+{[}23{]} D. Murdoch, D. Adler et al.~, ``rgl: 3d Visualization Using OpenGL'', \url{https://cran.r-project.org/package=rgl}
+
+{[}24{]} K.G. van den Boogaart, R. Tolosana-Delgado, M. Bren, ``compositions: Compositional Data Analysis'', \url{https://cran.r-project.org/package=compositions}
+
+{[}25{]} T.M.J. Fruchterman and E.M. Reingold, ``Graph drawing by force-directed placement''. Softw: Pract. Exper., 21: 1129-1164. \url{https://doi.org/10.1002/spe.4380211102}
+
+{[}26{]} G. Csárdi, T. Nepusz et al.~, ``igraph: Network Analysis and Visualization'', \url{https://CRAN.R-project.org/package=igraph}
+
+{[}27{]} C. C. Aggarwal, A. Hinneburg, D. A. Keim, On the Surprising Behavior of Distance Metrics in High Dimensional Space, Lecture Notes in Computer Science, 1973: 420-434, 2001. DOI: 10.1007/3-540-44503-X\_27
+
+\end{document}
